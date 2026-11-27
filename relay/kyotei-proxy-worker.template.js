@@ -17,7 +17,7 @@ const ALLOW = ["www.boatrace.jp",
   "www.boatrace-shimonoseki.jp", "www.wmb.jp", "www.boatrace-ashiya.com", "www.boatrace-karatsu.jp",
   // BOATCAST(ボートレース振興会の公式動画サービス)。全場のオリジナル展示を小さなテキストで出している(2026/11/01追加)
   "race.boatcast.jp"];
-const VERSION = "2026-11-20a";
+const VERSION = "2026-11-28a";
 
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -73,6 +73,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
+const VER_STAR = "2026-11-28a";   // BOATCASTのオリ展で23場に拡大
 const AT = 10;            // 締切の何分前から判定するか(1回目)
 const AT2 = 5;            // 2回目(オッズが動いて★★に入る目を取りこぼさないため)
 const MAX_PER_TICK = 2;   // 1回の起動で見るレースの数(取りに行く回数と計算時間を抑える)
@@ -93,6 +94,23 @@ const SITES = {
   21: ["https://www.boatrace-ashiya.com/modules/yosou/group-cyokuzen.php?day={d}&race={r}&if=1&kind=2", "full"],
   23: ["https://www.boatrace-karatsu.jp/modules/yosou/group-cyokuzen.php?day={d}&race={r}&if=1&kind=2", "full"],
 };
+/* BOATCAST(公式の動画サービス)のオリ展テキスト。江戸川以外の23場。2026-11-28〜 これを先に見て、だめなら各場公式サイト */
+const BC = "https://race.boatcast.jp/txt/{jj}/bc_oriten_{d}_{jj}_{r2}.txt";
+const BC_NO = new Set([3]);   // 江戸川はオリ展なし
+function parseBc(txt) {
+  /* 1行目 data= / 2行目 列数 / 3行目 項目名(一　周・半周ラップ・まわり足・直　線) / 以降 艇番 タブ 名前 タブ 値… */
+  const L = txt.split(/\r?\n/); const out = {};
+  const hi = L.findIndex(l => l.includes("まわり足")); if (hi < 0) return out;
+  const H = L[hi].split("\t").map(h => h.replace(/\s|　/g, ""));
+  const ci = k => H.findIndex(h => h.includes(k));
+  const iLap = H.findIndex(h => h.includes("一周") || h.includes("半周")), iTurn = ci("まわり足"), iStr = ci("直線");
+  for (const line of L.slice(hi + 1)) {
+    const c = line.split("\t"); if (!/^[1-6]$/.test((c[0] || "").trim())) continue;
+    const vals = c.slice(2), g = i => (i < 0 ? null : num((vals[i] || "").trim()));
+    out[+c[0]] = [null, null, g(iLap), g(iTurn), g(iStr)];   // parseOri と同じ並び(登番・展示は入っていない)
+  }
+  return out;
+}
 const VEN = {1:"桐生",2:"戸田",3:"江戸川",4:"平和島",5:"多摩川",6:"浜名湖",7:"蒲郡",8:"常滑",9:"津",10:"三国",11:"びわこ",12:"住之江",13:"尼崎",14:"鳴門",15:"丸亀",16:"児島",17:"宮島",18:"徳山",19:"下関",20:"若松",21:"芦屋",22:"福岡",23:"唐津",24:"大村"};
 
 /* ── ページの読み取り(パソコン版の HTMLParser と同じ拾い方を、正規表現で) ── */
@@ -299,11 +317,19 @@ const jst = () => { const d = new Date(Date.now() + 9 * 3600e3); return { ymd: d
 async function runOne(M, x, ymd) {
   const nm = `${VEN[x.v] || x.v}${x.r}R`, r2 = String(x.r).padStart(2, "0"), jcd = String(x.v).padStart(2, "0");
   try {
-    const site = SITES[x.v]; if (!site) return ["done", `${nm}: この場はオリ展なし`, null];
-    const rows = parseOri(await getText(site[0].replace("{d}", ymd).replace("{r}", x.r).replace("{r2}", r2), new URL(site[0]).origin + "/"), site[1]);
-    const tb = {}; x.e.forEach(b => tb[b.lane] = String(b.toban));
-    const ls = Object.keys(rows);
-    const ori = (ls.filter(l => rows[l][0] && tb[l] === rows[l][0]).length < Math.min(4, ls.length)) ? {} : Object.fromEntries(ls.map(l => [l, [rows[l][2], rows[l][3], rows[l][4], rows[l][1]]]));
+    let ori = {}, src = "";
+    if (!BC_NO.has(x.v)) {
+      try { const rows = parseBc(await getText(BC.replace(/\{jj\}/g, jcd).replace("{d}", ymd).replace("{r2}", r2), "https://race.boatcast.jp/"));
+        if (Object.keys(rows).length >= 6) { ori = Object.fromEntries(Object.keys(rows).map(l => [l, [rows[l][2], rows[l][3], rows[l][4], null]])); src = "BC"; } } catch (e) { /* 403 = まだ出ていない */ }
+    }
+    const site = SITES[x.v];
+    if (Object.values(ori).filter(t => t[0] !== null).length < 6 && site) {
+      const rows = parseOri(await getText(site[0].replace("{d}", ymd).replace("{r}", x.r).replace("{r2}", r2), new URL(site[0]).origin + "/"), site[1]);
+      const tb = {}; x.e.forEach(b => tb[b.lane] = String(b.toban));
+      const ls = Object.keys(rows);
+      ori = (ls.filter(l => rows[l][0] && tb[l] === rows[l][0]).length < Math.min(4, ls.length)) ? {} : Object.fromEntries(ls.map(l => [l, [rows[l][2], rows[l][3], rows[l][4], rows[l][1]]])); src = "公式";
+    }
+    if (BC_NO.has(x.v) && !site) return ["done", `${nm}: この場はオリ展なし`, null];
     if (Object.values(ori).filter(t => t[0] !== null).length < 6) return ["retry", `${nm}: オリ展がまだ出ていない`, null];
     const ref = "https://www.boatrace.jp/owpc/pc/race/index";
     const boats = parseBefore(await getText(`https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref));
@@ -374,7 +400,7 @@ async function api(request, env, u, cors) {
   if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
     const body = await request.text(); JSON.parse(body); await KV.put(`d:${ymd}:${part}`, body, { expirationTtl: 3 * 86400 }); if (G.ymd === ymd) G.idx = null; return J({ ok: true, bytes: body.length }); }
   if (q.has("status")) { const now = jst(), idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, log: [], picks: [] };
-    return J({ ymd: now.ymd, now: now.hm, races: idx ? idx.races.length : 0, asof: idx ? idx.M.asof : null, done: Object.keys(st.done).length, log: st.log.slice(-30), picks: st.picks, subs: ((await KV.get("subs", "json")) || []).length, at: AT, at2: AT2 }); }
+    return J({ ymd: now.ymd, now: now.hm, races: idx ? idx.races.length : 0, asof: idx ? idx.M.asof : null, done: Object.keys(st.done).length, log: st.log.slice(-30), picks: st.picks, subs: ((await KV.get("subs", "json")) || []).length, at: AT, at2: AT2, star: VER_STAR }); }
   if (q.has("run")) { const now = jst(), [v, r] = q.get("run").split("-").map(Number), idx = await KV.get(`d:${now.ymd}:idx`, "json"); if (!idx) return J({ error: "今日の下ごしらえデータがありません" }, 404);
     const x = ((await KV.get(`d:${now.ymd}:${v}`, "json")) || []).find(t => t.r === r); if (!x) return J({ error: "そのレースはありません" }, 404);
     const [s, msg, res] = await runOne(idx.M, x, now.ymd); return J({ s, msg, res }); }   // その場で1レース判定してみる(通知は送らない)
