@@ -73,7 +73,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-11-28a";   // BOATCASTのオリ展で23場に拡大
+const VER_STAR = "2026-12-01a";   // ★と基本の買い目(割安度1.2以上・50倍以下)も通知。端末ごとに選べる
 const AT = 10;            // 締切の何分前から判定するか(1回目)
 const AT2 = 5;            // 2回目(オッズが動いて★★に入る目を取りこぼさないため)
 const MAX_PER_TICK = 2;   // 1回の起動で見るレースの数(取りに行く回数と計算時間を抑える)
@@ -252,9 +252,12 @@ function judge(M, x, odds, boats, ori) {
   if (x.e.every(b => Array.isArray(b.rs))) { const sc = x.e.map(b => b.rs[((boats[b.lane] || {}).ex_course || b.lane) - 1]); const mx = Math.max(...sc); st = sc.map(s => Math.exp(s - mx)); }
   const tri = c => { const [i, j, m] = c.split("-").map(n => +n - 1), [a, b] = M.PL; let t1 = 0, t2 = 0, t3 = 0; st.forEach((v, k) => { t1 += v; if (k !== i) t2 += Math.pow(v, a); if (k !== i && k !== j) t3 += Math.pow(v, b); }); return (st[i] / t1) * (Math.pow(st[j], a) / t2) * (Math.pow(st[m], b) / t3); };
   const out = [];
-  for (const c in q) { const pr = q[c] / Q, o = odds[c], ev = pr * o; if (ev >= 0.9 && 5 <= o && o < 20) { const rr = st ? tri(c) / (inv[c] / TI) : 0; out.push({ c, o, ev, pr, rr, k: rr >= (M.agree ?? 0.8) ? "★★" : "★" }); } }
-  out.sort((a, b) => b.ev - a.ev);
-  return [out, ""];
+  const base = [];
+  for (const c in q) { const pr = q[c] / Q, o = odds[c], ev = pr * o, wr = pr / (inv[c] / TI), b = wr >= 1.2 && o <= 50;   // b: 基本の買い目(デスクの割安度1.2以上・50倍以下)
+    if (ev >= 0.9 && 5 <= o && o < 20) { const rr = st ? tri(c) / (inv[c] / TI) : 0; out.push({ c, o, ev, pr, rr, wr, b, k: rr >= (M.agree ?? 0.8) ? "★★" : "★" }); }
+    else if (b) base.push({ c, o, ev, pr, rr: 0, wr, b, k: "基本" }); }
+  out.sort((a, b) => b.ev - a.ev); base.sort((a, b) => b.wr - a.wr);
+  return [out.concat(base), ""];
 }
 
 /* ── プッシュ通知(Web Push: 暗号化 RFC 8291 / 送り主の署名 RFC 8292) ── */
@@ -288,8 +291,23 @@ async function vapidJwt(v, aud) {
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(head + "." + body));
   return head + "." + body + "." + b64u(sig);
 }
-async function sendPush(KV, title, body, tag) {
-  const subs = (await KV.get("subs", "json")) || []; if (!subs.length) return { sent: 0, n: 0 };
+const CATS = ["★★", "★", "基本"];
+const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : CATS);   // 選んでいない端末は全部受け取る
+/* items: [{cat, line}]。端末ごとに選んだ区分の行だけにして送る(1つもなければ送らない)。title は区分の一番上で決める */
+async function sendPushRace(KV, head, items, foot, tag) {
+  const subs = (await KV.get("subs", "json")) || []; let n = 0, sent = 0; const errs = [];
+  for (const cat of CATS) {
+    const grp = subs.filter(s => { const w = wantOf(s); const top = CATS.find(c => w.includes(c) && items.some(t => t.cat === c)); return top === cat; });
+    if (!grp.length) continue;
+    // 同じ選び方の端末はまとめて送る
+    const byWant = {}; for (const s of grp) (byWant[wantOf(s).join(",")] ||= []).push(s);
+    for (const w in byWant) { const ws = w.split(","), lines = items.filter(t => ws.includes(t.cat)).map(t => t.line);
+      const r = await sendPush(KV, `${cat} ${head}`, lines.join(" / ") + foot, tag, byWant[w]); n += r.n; sent += r.sent; errs.push(...(r.errs || [])); }
+  }
+  return { n, sent, errs };
+}
+async function sendPush(KV, title, body, tag, only) {
+  const all = (await KV.get("subs", "json")) || [], subs = only || all; if (!subs.length) return { sent: 0, n: 0 };
   const v = await vapidKeys(KV), payload = JSON.stringify({ title, body, tag }), dead = []; let sent = 0; const errs = [];
   for (const s of subs) {
     try {
@@ -298,7 +316,7 @@ async function sendPush(KV, title, body, tag) {
       if (r.status === 404 || r.status === 410) dead.push(s.endpoint); else if (r.ok) sent++; else errs.push(r.status);
     } catch (e) { errs.push(String(e).slice(0, 60)); }
   }
-  if (dead.length) await KV.put("subs", JSON.stringify(subs.filter(s => !dead.includes(s.endpoint))));   // もう届かない宛先は消す
+  if (dead.length) await KV.put("subs", JSON.stringify(all.filter(s => !dead.includes(s.endpoint))));   // もう届かない宛先は消す
   return { sent, n: subs.length, errs };
 }
 
@@ -337,8 +355,8 @@ async function runOne(M, x, ymd) {
     if (!odds) return ["retry", `${nm}: オッズを取れなかった`, null];
     const [res, why] = judge(M, x, odds, boats, ori);
     if (res === null) return ["retry", `${nm}: ${why}`, null];
-    const s2 = res.filter(t => t.k === "★★");
-    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${res.length - s2.length}点)`, res];
+    const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length;
+    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点)`, res];
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
 }
 
@@ -371,15 +389,23 @@ async function tick(env) {
     if (s === "done" || G.tries[tk] >= 8 || last) {
       st.done[k] = (sg === 0 && dl - now.min > AT2) ? 1 : 2; changed = true;
       const lab = sg === 0 ? "" : "(2回目)"; st.log.push(`${now.hm} ${msg}${lab}`); st.log = st.log.slice(-200);
-      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1]);
-      const sent = st.sent[k] || [], s2 = (res || []).filter(t => t.k === "★★" && !sent.includes(t.c));   // 前に通知した目は送らない
-      if (s2.length) { st.sent[k] = sent.concat(s2.map(t => t.c));
-        notes.push([`★★ ${VEN[v]} ${r}R(締切${dlS})${sg ? " 2回目" : ""}`, s2.map(t => `${t.c}(${t.o.toFixed(1)}倍・期待値${t.ev.toFixed(2)})`).join(" / ") + " ※買う前にオッズを確かめてください", `${k}-${sg}`]); }
+      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0]);
+      /* 2026-12-01: ★★・★・基本の買い目を区分ごとに。同じ目でも区分ごとに1回だけ送る(★の目が基本にも入るときは両方に出る) */
+      const sent = st.sent[k] || [], items = [];
+      for (const t of res || []) {
+        const cats = []; if (t.k === "★★" || t.k === "★") cats.push(t.k); if (t.b) cats.push("基本");
+        for (const cat of cats) { const id = cat === "★★" ? t.c : `${cat}:${t.c}`; if (sent.includes(id)) continue; sent.push(id);
+          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${t.o.toFixed(1)}倍・割安度${t.wr.toFixed(2)})` : `${cat} ${t.c}(${t.o.toFixed(1)}倍・期待値${t.ev.toFixed(2)})` }); }
+      }
+      st.sent[k] = sent;
+      if (items.length) notes.push([`${VEN[v]} ${r}R(締切${dlS})${sg ? " 2回目" : ""}`, items, `${k}-${sg}`]);
     }
   }
   if (changed) await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 先に「済み」を残してから通知する(二重に送らないため)
   if (notes.length) {
-    for (const [t, b, k] of notes) { const pr = await sendPush(KV, t, b, k); st.log.push(`${jst().hm} 通知 ${t}: ${pr.n ? `${pr.sent}/${pr.n}件に送信${(pr.errs || []).length ? "(失敗 " + pr.errs.join(",") + ")" : ""}` : "宛先なし"}`); }
+    for (const [t, items, k] of notes) { const pr = await sendPushRace(KV, t, items, " ※買う前にオッズを確かめてください", k);
+      const cs = CATS.filter(c => items.some(x => x.cat === c)).join("・");
+      st.log.push(`${jst().hm} 通知 ${cs} ${t}: ${pr.n ? `${pr.sent}/${pr.n}件に送信${(pr.errs || []).length ? "(失敗 " + pr.errs.join(",") + ")" : ""}` : "受け取る宛先なし"}`); }
     st.log = st.log.slice(-200); await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 送れたかを記録
   }
   return `見たレース ${n}`;
@@ -392,11 +418,12 @@ async function api(request, env, u, cors) {
   if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
-  if (q.has("sub")) { const s = (await request.json()).sub; if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return J({ error: "宛先の形が違います" }, 400);
-    const subs = ((await KV.get("subs", "json")) || []).filter(x => x.endpoint !== s.endpoint); subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth } });
+  if (q.has("sub")) { const B = await request.json(), s = B.sub; if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return J({ error: "宛先の形が違います" }, 400);
+    const subs = ((await KV.get("subs", "json")) || []).filter(x => x.endpoint !== s.endpoint); const bw = B.want; const want = Array.isArray(bw) ? bw.filter(c => CATS.includes(c)) : null;
+    subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, ...(want && want.length ? { want } : {}) });
     await KV.put("subs", JSON.stringify(subs.slice(-10))); return J({ ok: true, n: Math.min(10, subs.length) }); }
   if (q.has("unsub")) { const ep = (await request.json()).endpoint; const subs = ((await KV.get("subs", "json")) || []).filter(x => x.endpoint !== ep); await KV.put("subs", JSON.stringify(subs)); return J({ ok: true, n: subs.length }); }
-  if (q.has("pushtest")) return J(await sendPush(KV, "通知のテスト", "これが届けば、★★のプッシュ通知は大丈夫です", "test"));
+  if (q.has("pushtest")) return J(await sendPush(KV, "通知のテスト", "これが届けば、プッシュ通知は大丈夫です", "test"));
   if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
     const body = await request.text(); JSON.parse(body); await KV.put(`d:${ymd}:${part}`, body, { expirationTtl: 3 * 86400 }); if (G.ymd === ymd) G.idx = null; return J({ ok: true, bytes: body.length }); }
   if (q.has("status")) { const now = jst(), idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, log: [], picks: [] };
