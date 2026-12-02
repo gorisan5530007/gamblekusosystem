@@ -73,7 +73,8 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-01a";   // ★と基本の買い目(割安度1.2以上・50倍以下)も通知。端末ごとに選べる
+const VER_STAR = "2026-12-02a";   // 通知を押すと、そのレースをデスクで開く(url に ?race=場-R)
+//   // ★と基本の買い目(割安度1.2以上・50倍以下)も通知。端末ごとに選べる
 const AT = 10;            // 締切の何分前から判定するか(1回目)
 const AT2 = 5;            // 2回目(オッズが動いて★★に入る目を取りこぼさないため)
 const MAX_PER_TICK = 2;   // 1回の起動で見るレースの数(取りに行く回数と計算時間を抑える)
@@ -294,7 +295,7 @@ async function vapidJwt(v, aud) {
 const CATS = ["★★", "★", "基本"];
 const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : CATS);   // 選んでいない端末は全部受け取る
 /* items: [{cat, line}]。端末ごとに選んだ区分の行だけにして送る(1つもなければ送らない)。title は区分の一番上で決める */
-async function sendPushRace(KV, head, items, foot, tag) {
+async function sendPushRace(KV, head, items, foot, tag, url) {
   const subs = (await KV.get("subs", "json")) || []; let n = 0, sent = 0; const errs = [];
   for (const cat of CATS) {
     const grp = subs.filter(s => { const w = wantOf(s); const top = CATS.find(c => w.includes(c) && items.some(t => t.cat === c)); return top === cat; });
@@ -302,13 +303,13 @@ async function sendPushRace(KV, head, items, foot, tag) {
     // 同じ選び方の端末はまとめて送る
     const byWant = {}; for (const s of grp) (byWant[wantOf(s).join(",")] ||= []).push(s);
     for (const w in byWant) { const ws = w.split(","), lines = items.filter(t => ws.includes(t.cat)).map(t => t.line);
-      const r = await sendPush(KV, `${cat} ${head}`, lines.join(" / ") + foot, tag, byWant[w]); n += r.n; sent += r.sent; errs.push(...(r.errs || [])); }
+      const r = await sendPush(KV, `${cat} ${head}`, lines.join(" / ") + foot, tag, byWant[w], url); n += r.n; sent += r.sent; errs.push(...(r.errs || [])); }
   }
   return { n, sent, errs };
 }
-async function sendPush(KV, title, body, tag, only) {
+async function sendPush(KV, title, body, tag, only, url) {
   const all = (await KV.get("subs", "json")) || [], subs = only || all; if (!subs.length) return { sent: 0, n: 0 };
-  const v = await vapidKeys(KV), payload = JSON.stringify({ title, body, tag }), dead = []; let sent = 0; const errs = [];
+  const v = await vapidKeys(KV), payload = JSON.stringify({ title, body, tag, ...(url ? { url } : {}) }), dead = []; let sent = 0; const errs = [];
   for (const s of subs) {
     try {
       const jwt = await vapidJwt(v, new URL(s.endpoint).origin);
@@ -403,7 +404,7 @@ async function tick(env) {
   }
   if (changed) await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 先に「済み」を残してから通知する(二重に送らないため)
   if (notes.length) {
-    for (const [t, items, k] of notes) { const pr = await sendPushRace(KV, t, items, " ※買う前にオッズを確かめてください", k);
+    for (const [t, items, k] of notes) { const pr = await sendPushRace(KV, t, items, " ※買う前にオッズを確かめてください", k, `kyotei-analysis-desk.html?race=${k.split("-").slice(0, 2).join("-")}`);
       const cs = CATS.filter(c => items.some(x => x.cat === c)).join("・");
       st.log.push(`${jst().hm} 通知 ${cs} ${t}: ${pr.n ? `${pr.sent}/${pr.n}件に送信${(pr.errs || []).length ? "(失敗 " + pr.errs.join(",") + ")" : ""}` : "受け取る宛先なし"}`); }
     st.log = st.log.slice(-200); await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 送れたかを記録
