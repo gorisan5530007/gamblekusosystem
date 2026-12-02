@@ -73,7 +73,8 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-02a";   // 通知を押すと、そのレースをデスクで開く(url に ?race=場-R)
+const VER_STAR = "2026-12-02b";   // 通知した目の結果(3連単の着順と払戻)を、締切の6分後から取りに行く(?results=1)
+//   // 通知を押すと、そのレースをデスクで開く(url に ?race=場-R)
 //   // ★と基本の買い目(割安度1.2以上・50倍以下)も通知。端末ごとに選べる
 const AT = 10;            // 締切の何分前から判定するか(1回目)
 const AT2 = 5;            // 2回目(オッズが動いて★★に入る目を取りこぼさないため)
@@ -361,13 +362,59 @@ async function runOne(M, x, ymd) {
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
 }
 
+/* ── 結果(2026-12-02): 公式のレース結果ページから3連単の組番と払戻を読む。同着なら2組。不成立などで組番がなければ c:null ── */
+function parseResult(html) {
+  const i = html.indexOf(">3連単<"); if (i < 0) return null;
+  const j = html.indexOf("3連複", i), seg = html.slice(i, j > 0 ? j : i + 4000);
+  const nums = [...seg.matchAll(/numberSet1_number[^>]*>\s*(\d)\s*</g)].map(m => m[1]);
+  const pays = [...seg.matchAll(/is-payout1">\s*&yen;\s*([\d,]+)/g)].map(m => +m[1].replace(/,/g, ""));
+  if (nums.length < 3 || !pays.length) return { c: null, pay: 0 };
+  const out = { c: nums.slice(0, 3).join("-"), pay: pays[0] };
+  if (nums.length >= 6 && pays.length >= 2) { out.c2 = nums.slice(3, 6).join("-"); out.pay2 = pays[1]; }
+  return out;
+}
+async function resultsTick(KV, now) {
+  const st = await KV.get(`st:${now.ymd}`, "json"); if (!st || !st.picks || !st.picks.length) return 0;
+  const R = (await KV.get(`res:${now.ymd}`, "json")) || {}, races = {};
+  for (const p of st.picks) races[`${p[1]}-${p[2]}`] = p[3];
+  let n = 0, ch = false;
+  for (const [k, dlS] of Object.entries(races).sort((a, b) => (a[1] < b[1] ? -1 : 1))) {
+    if (R[k]) continue; const [h, m] = dlS.split(":").map(Number), dl = h * 60 + m;
+    if (now.min < dl + 6) continue;                                   // 締切の6分後から(確定まで少しかかる)
+    if (Date.now() - (G.lastRes[k] || 0) < 110000) continue;          // 同じレースは2分おき
+    if (n >= 2) break; n++; G.lastRes[k] = Date.now();
+    const [v, r] = k.split("-");
+    try { const x = parseResult(await getText(`https://www.boatrace.jp/owpc/pc/race/raceresult?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index"));
+      if (x) { R[k] = x; ch = true; } else if (now.min > dl + 90) { R[k] = { c: null, pay: 0, none: 1 }; ch = true; } } catch (e) {}
+  }
+  if (ch) await KV.put(`res:${now.ymd}`, JSON.stringify(R), { expirationTtl: 7 * 86400 });
+  return n;
+}
+/* 通知した目(★★・★・基本)と結果を合わせる。同じ目は最初に判定したときのオッズで1回だけ数える */
+function joinResults(st, R) {
+  const seen = new Set(), rows = [], sum = {};
+  for (const p of st.picks || []) {
+    const [hm, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p, cats = [];
+    if (k === "★★" || k === "★") cats.push(k); if (b || k === "基本") cats.push("基本");
+    for (const cat of cats) {
+      const id = `${v}-${r}-${c}-${cat}`; if (seen.has(id)) continue; seen.add(id);
+      const x = R[`${v}-${r}`]; let res = "待ち", pay = 0;
+      if (x) { if (x.c === c) { res = "的中"; pay = x.pay; } else if (x.c2 === c) { res = "的中"; pay = x.pay2; } else if (!x.c) res = "結果なし"; else res = "はずれ"; }
+      rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c, o, ev, at: hm, res, pay, win: x && x.c ? x.c : null });
+      const S = sum[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
+      if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; }
+    }
+  }
+  return { rows, sum };
+}
 /* ── 1分ごとの仕事 ── */
-let G = { ymd: "", idx: null, ven: {}, tries: {}, last: {} };   // 同じ起動の間だけ覚えておくもの(消えても、取り直すだけ)
+let G = { ymd: "", idx: null, ven: {}, tries: {}, last: {}, lastRes: {} };   // 同じ起動の間だけ覚えておくもの(消えても、取り直すだけ)
 async function tick(env) {
   const KV = env.KV; if (!KV) return "KVが結びついていません";
   const now = jst();
-  if (G.ymd !== now.ymd || !G.idx) { G = { ymd: now.ymd, idx: await KV.get(`d:${now.ymd}:idx`, "json"), ven: {}, tries: {}, last: {} }; }
+  if (G.ymd !== now.ymd || !G.idx) { G = { ymd: now.ymd, idx: await KV.get(`d:${now.ymd}:idx`, "json"), ven: {}, tries: {}, last: {}, lastRes: {} }; }
   const idx = G.idx; if (!idx) return "今日の下ごしらえデータがまだ届いていません";
+  try { await resultsTick(KV, now); } catch (e) {}
   const due = idx.races.filter(([v, r, dl]) => dl - now.min <= AT && dl > now.min - 1); if (!due.length) return "待機中";
   const st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, log: [], picks: [] }; st.sent = st.sent || {};
   let changed = false, n = 0; const notes = [];
@@ -416,7 +463,7 @@ async function tick(env) {
 async function api(request, env, u, cors) {
   const KV = env.KV, J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
-  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
+  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
   if (q.has("sub")) { const B = await request.json(), s = B.sub; if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return J({ error: "宛先の形が違います" }, 400);
@@ -433,5 +480,8 @@ async function api(request, env, u, cors) {
     const x = ((await KV.get(`d:${now.ymd}:${v}`, "json")) || []).find(t => t.r === r); if (!x) return J({ error: "そのレースはありません" }, 404);
     const [s, msg, res] = await runOne(idx.M, x, now.ymd); return J({ s, msg, res }); }   // その場で1レース判定してみる(通知は送らない)
   if (q.has("tick")) return J({ r: await tick(env) });
+  if (q.has("results")) { const now = jst(), ymd = /^\d{8}$/.test(q.get("results")) ? q.get("results") : now.ymd;
+    const st = (await KV.get(`st:${ymd}`, "json")) || { picks: [] }, R = (await KV.get(`res:${ymd}`, "json")) || {};
+    return J({ ymd, now: now.hm, ...joinResults(st, R) }); }
   return null;
 }
