@@ -73,7 +73,8 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-02b";   // 通知した目の結果(3連単の着順と払戻)を、締切の6分後から取りに行く(?results=1)
+const VER_STAR = "2026-12-04a";   // 結果に単勝・2連単も読み、「基本の買い目を単勝/2連単で買ったら」を追跡
+//   // 通知した目の結果(3連単の着順と払戻)を、締切の6分後から取りに行く(?results=1)
 //   // 通知を押すと、そのレースをデスクで開く(url に ?race=場-R)
 //   // ★と基本の買い目(割安度1.2以上・50倍以下)も通知。端末ごとに選べる
 const AT = 10;            // 締切の何分前から判定するか(1回目)
@@ -363,14 +364,21 @@ async function runOne(M, x, ymd) {
 }
 
 /* ── 結果(2026-12-02): 公式のレース結果ページから3連単の組番と払戻を読む。同着なら2組。不成立などで組番がなければ c:null ── */
-function parseResult(html) {
-  const i = html.indexOf(">3連単<"); if (i < 0) return null;
-  const j = html.indexOf("3連複", i), seg = html.slice(i, j > 0 ? j : i + 4000);
+function betSeg(html, label, next, n) {   // 払戻の表から1つの賭式を読む。[[組番, 払戻], …](同着なら2つ)
+  const i = html.indexOf(`>${label}<`); if (i < 0) return null;
+  const j = html.indexOf(`>${next}<`, i), seg = html.slice(i, j > 0 ? j : i + 4000);
   const nums = [...seg.matchAll(/numberSet1_number[^>]*>\s*(\d)\s*</g)].map(m => m[1]);
   const pays = [...seg.matchAll(/is-payout1">\s*&yen;\s*([\d,]+)/g)].map(m => +m[1].replace(/,/g, ""));
-  if (nums.length < 3 || !pays.length) return { c: null, pay: 0 };
-  const out = { c: nums.slice(0, 3).join("-"), pay: pays[0] };
-  if (nums.length >= 6 && pays.length >= 2) { out.c2 = nums.slice(3, 6).join("-"); out.pay2 = pays[1]; }
+  const out = []; for (let k = 0; k * n + n <= nums.length && k < pays.length; k++) out.push([nums.slice(k * n, k * n + n).join("-"), pays[k]]);
+  return out;
+}
+function parseResult(html) {
+  const t3 = betSeg(html, "3連単", "3連複", 3); if (!t3) return null;
+  if (!t3.length) return { c: null, pay: 0, ver: 2 };
+  const out = { c: t3[0][0], pay: t3[0][1], ver: 2 };
+  if (t3[1]) { out.c2 = t3[1][0]; out.pay2 = t3[1][1]; }
+  const ni = betSeg(html, "2連単", "2連複", 2), tan = betSeg(html, "単勝", "複勝", 1);   // 2026-12-04: 単勝・2連単も
+  if (ni && ni.length) out.ni = ni; if (tan && tan.length) out.tan = tan;
   return out;
 }
 async function resultsTick(KV, now) {
@@ -379,7 +387,7 @@ async function resultsTick(KV, now) {
   for (const p of st.picks) races[`${p[1]}-${p[2]}`] = p[3];
   let n = 0, ch = false;
   for (const [k, dlS] of Object.entries(races).sort((a, b) => (a[1] < b[1] ? -1 : 1))) {
-    if (R[k]) continue; const [h, m] = dlS.split(":").map(Number), dl = h * 60 + m;
+    if (R[k] && (R[k].ver === 2 || R[k].none)) continue; const [h, m] = dlS.split(":").map(Number), dl = h * 60 + m;   // ver2より前の結果は単勝・2連単がないので取り直す
     if (now.min < dl + 6) continue;                                   // 締切の6分後から(確定まで少しかかる)
     if (Date.now() - (G.lastRes[k] || 0) < 110000) continue;          // 同じレースは2分おき
     if (n >= 2) break; n++; G.lastRes[k] = Date.now();
@@ -401,6 +409,21 @@ function joinResults(st, R) {
       const x = R[`${v}-${r}`]; let res = "待ち", pay = 0;
       if (x) { if (x.c === c) { res = "的中"; pay = x.pay; } else if (x.c2 === c) { res = "的中"; pay = x.pay2; } else if (!x.c) res = "結果なし"; else res = "はずれ"; }
       rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c, o, ev, at: hm, res, pay, win: x && x.c ? x.c : null });
+      const S = sum[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
+      if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; }
+    }
+  }
+  /* 2026-12-04: 基本の買い目が出た目を、単勝(1着の艇)・2連単(1着-2着)で買ったら。同じレースで同じ券は1回だけ */
+  const seenB = new Set();
+  for (const p of st.picks || []) {
+    const [hm, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p; if (!(b || k === "基本")) continue;
+    const [a1, a2] = c.split("-"), x = R[`${v}-${r}`];
+    for (const [cat, key, list] of [["基本→単勝", a1, x && x.tan], ["基本→2連単", `${a1}-${a2}`, x && x.ni]]) {
+      const id = `${v}-${r}-${cat}-${key}`; if (seenB.has(id)) continue; seenB.add(id);
+      let res = "待ち", pay = 0, win = null;
+      if (x && x.ver === 2) { if (!list) res = "結果なし"; else { const h = list.find(z => z[0] === key); win = list.map(z => z[0]).join("・"); if (h) { res = "的中"; pay = h[1]; } else res = "はずれ"; } }
+      else if (x && x.none) res = "結果なし";
+      rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c: key, o: null, ev, at: hm, res, pay, win });
       const S = sum[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
       if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; }
     }
