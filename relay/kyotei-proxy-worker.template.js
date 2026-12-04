@@ -73,7 +73,8 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-04a";   // 結果に単勝・2連単も読み、「基本の買い目を単勝/2連単で買ったら」を追跡
+const VER_STAR = "2026-12-04b";   // 「期待値1.0以上の目の1着艇を単勝で」の追跡(全部/2〜4号艇・人気2〜5倍)
+//   // 結果に単勝・2連単も読み、「基本の買い目を単勝/2連単で買ったら」を追跡
 //   // 通知した目の結果(3連単の着順と払戻)を、締切の6分後から取りに行く(?results=1)
 //   // 通知を押すと、そのレースをデスクで開く(url に ?race=場-R)
 //   // ★と基本の買い目(割安度1.2以上・50倍以下)も通知。端末ごとに選べる
@@ -255,10 +256,11 @@ function judge(M, x, odds, boats, ori) {
   if (x.e.every(b => Array.isArray(b.rs))) { const sc = x.e.map(b => b.rs[((boats[b.lane] || {}).ex_course || b.lane) - 1]); const mx = Math.max(...sc); st = sc.map(s => Math.exp(s - mx)); }
   const tri = c => { const [i, j, m] = c.split("-").map(n => +n - 1), [a, b] = M.PL; let t1 = 0, t2 = 0, t3 = 0; st.forEach((v, k) => { t1 += v; if (k !== i) t2 += Math.pow(v, a); if (k !== i && k !== j) t3 += Math.pow(v, b); }); return (st[i] / t1) * (Math.pow(st[j], a) / t2) * (Math.pow(st[m], b) / t3); };
   const out = [];
-  const base = [];
+  const base = [], hp = {};   // hp: 各艇の市場の1着確率(3連単オッズから)。単勝の追跡で人気を分けるのに使う
+  for (const c in inv) hp[c[0]] = (hp[c[0]] || 0) + inv[c] / TI;
   for (const c in q) { const pr = q[c] / Q, o = odds[c], ev = pr * o, wr = pr / (inv[c] / TI), b = wr >= 1.2 && o <= 50;   // b: 基本の買い目(デスクの割安度1.2以上・50倍以下)
-    if (ev >= 0.9 && 5 <= o && o < 20) { const rr = st ? tri(c) / (inv[c] / TI) : 0; out.push({ c, o, ev, pr, rr, wr, b, k: rr >= (M.agree ?? 0.8) ? "★★" : "★" }); }
-    else if (b) base.push({ c, o, ev, pr, rr: 0, wr, b, k: "基本" }); }
+    if (ev >= 0.9 && 5 <= o && o < 20) { const rr = st ? tri(c) / (inv[c] / TI) : 0; out.push({ c, o, ev, pr, rr, wr, b, hp: hp[c[0]] || 0, k: rr >= (M.agree ?? 0.8) ? "★★" : "★" }); }
+    else if (b) base.push({ c, o, ev, pr, rr: 0, wr, b, hp: hp[c[0]] || 0, k: "基本" }); }
   out.sort((a, b) => b.ev - a.ev); base.sort((a, b) => b.wr - a.wr);
   return [out.concat(base), ""];
 }
@@ -418,7 +420,11 @@ function joinResults(st, R) {
   for (const p of st.picks || []) {
     const [hm, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p; if (!(b || k === "基本")) continue;
     const [a1, a2] = c.split("-"), x = R[`${v}-${r}`];
-    for (const [cat, key, list] of [["基本→単勝", a1, x && x.tan], ["基本→2連単", `${a1}-${a2}`, x && x.ni]]) {
+    const e3 = ev >= 1.0 && o <= 50, hpv = p[12];   // 期待値1.0以上・50倍以下(事後判定の「期待値1.0以上」と同じ)
+    const cats = [["基本→単勝", a1, x && x.tan], ["基本→2連単", `${a1}-${a2}`, x && x.ni]];
+    if (e3) cats.push(["期待値1.0→単勝", a1, x && x.tan]);
+    if (e3 && ["2", "3", "4"].includes(a1) && hpv >= 0.15) cats.push(["期待値1.0→単勝(2〜4号艇・人気2〜5倍)", a1, x && x.tan]);
+    for (const [cat, key, list] of cats) {
       const id = `${v}-${r}-${cat}-${key}`; if (seenB.has(id)) continue; seenB.add(id);
       let res = "待ち", pay = 0, win = null;
       if (x && x.ver === 2) { if (!list) res = "結果なし"; else { const h = list.find(z => z[0] === key); win = list.map(z => z[0]).join("・"); if (h) { res = "的中"; pay = h[1]; } else res = "はずれ"; } }
@@ -460,7 +466,7 @@ async function tick(env) {
     if (s === "done" || G.tries[tk] >= 8 || last) {
       st.done[k] = (sg === 0 && dl - now.min > AT2) ? 1 : 2; changed = true;
       const lab = sg === 0 ? "" : "(2回目)"; st.log.push(`${now.hm} ${msg}${lab}`); st.log = st.log.slice(-200);
-      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0]);
+      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4)]);
       /* 2026-12-01: ★★・★・基本の買い目を区分ごとに。同じ目でも区分ごとに1回だけ送る(★の目が基本にも入るときは両方に出る) */
       const sent = st.sent[k] || [], items = [];
       for (const t of res || []) {
