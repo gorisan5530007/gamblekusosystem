@@ -73,7 +73,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-06a";   // 万舟狙い(100〜300倍・乖離1.2倍以上)を判定・通知・結果追跡
+const VER_STAR = "2026-12-06b";   // 万舟狙い(100〜300倍・乖離1.2倍以上、1着艇にお金が入った目と5分前に初めて出た目は外す)
 //   // 結果に単勝・2連単も読み、「基本の買い目を単勝/2連単で買ったら」を追跡
 //   // 通知した目の結果(3連単の着順と払戻)を、締切の6分後から取りに行く(?results=1)
 //   // 通知を押すと、そのレースをデスクで開く(url に ?race=場-R)
@@ -342,7 +342,10 @@ async function getText(url, referer) {
 }
 const jst = () => { const d = new Date(Date.now() + 9 * 3600e3); return { ymd: d.toISOString().slice(0, 10).replace(/-/g, ""), min: d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60, hm: d.toISOString().slice(11, 16) }; };
 
-async function runOne(M, x, ymd) {
+/* 2026-12-06: 3連単オッズから艇ごとの1着の見込み(お金の割合) */
+function winShare(odds) { const w = {}; let T = 0; for (const c in odds) { const o = odds[c]; if (o > 0) { w[c[0]] = (w[c[0]] || 0) + 1 / o; T += 1 / o; } } for (const k in w) w[k] /= T || 1; return w; }
+
+async function runOne(M, x, ymd, w20) {
   const nm = `${VEN[x.v] || x.v}${x.r}R`, r2 = String(x.r).padStart(2, "0"), jcd = String(x.v).padStart(2, "0");
   try {
     let ori = {}, src = "";
@@ -363,8 +366,10 @@ async function runOne(M, x, ymd) {
     const boats = parseBefore(await getText(`https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref));
     const odds = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref));
     if (!odds) return ["retry", `${nm}: オッズを取れなかった`, null];
-    const [res, why] = judge(M, x, odds, boats, ori);
+    let [res, why] = judge(M, x, odds, boats, ori);
     if (res === null) return ["retry", `${nm}: ${why}`, null];
+    /* 2026-12-06: 万舟狙いは、20分前→いまで1着艇にお金が入った(1着の見込みが1.03倍以上)目を外す(検証: 入った目83%・それ以外 約135%) */
+    if (w20) { const wn = winShare(odds); res = res.filter(t => !(t.k === "万舟" && w20[t.c[0]] && (wn[t.c[0]] || 0) / w20[t.c[0]] >= 1.03)); }
     const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length, nm2 = res.filter(t => t.k === "万舟").length;
     return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点)`, res];
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
@@ -446,9 +451,19 @@ let G = { ymd: "", idx: null, ven: {}, tries: {}, last: {}, lastRes: {} };   // 
 async function tick(env) {
   const KV = env.KV; if (!KV) return "KVが結びついていません";
   const now = jst();
-  if (G.ymd !== now.ymd || !G.idx) { G = { ymd: now.ymd, idx: await KV.get(`d:${now.ymd}:idx`, "json"), ven: {}, tries: {}, last: {}, lastRes: {} }; }
+  if (G.ymd !== now.ymd || !G.idx) { G = { ymd: now.ymd, idx: await KV.get(`d:${now.ymd}:idx`, "json"), ven: {}, tries: {}, last: {}, lastRes: {}, w20: null }; }
   const idx = G.idx; if (!idx) return "今日の下ごしらえデータがまだ届いていません";
   try { await resultsTick(KV, now); } catch (e) {}
+  /* 2026-12-06: 締切20分前ごろのオッズを取っておく(万舟狙いの絞り込み用)。1回のtickで2レースまで */
+  try {
+    if (!G.w20) G.w20 = (await KV.get(`w20:${now.ymd}`, "json")) || {};
+    let nw = 0; const pend = idx.races.filter(([v, r, dl]) => dl - now.min >= 15 && dl - now.min <= 22 && !G.w20[`${v}-${r}`]);
+    for (const [v, r] of pend.slice(0, 2)) {
+      const o = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index"));
+      if (o) { G.w20[`${v}-${r}`] = winShare(o); nw++; }
+    }
+    if (nw) await KV.put(`w20:${now.ymd}`, JSON.stringify(G.w20), { expirationTtl: 172800 });
+  } catch (e) {}
   const due = idx.races.filter(([v, r, dl]) => dl - now.min <= AT && dl > now.min - 1); if (!due.length) return "待機中";
   const st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, log: [], picks: [] }; st.sent = st.sent || {};
   let changed = false, n = 0; const notes = [];
@@ -465,7 +480,9 @@ async function tick(env) {
     G.last[tk] = Date.now();
     if (!G.ven[v]) G.ven[v] = await KV.get(`d:${now.ymd}:${v}`, "json");
     const x = (G.ven[v] || []).find(t => t.r === r); if (!x) { st.done[k] = 2; changed = true; continue; }
-    const [s, msg, res] = await runOne(idx.M, x, now.ymd);
+    let [s, msg, res] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k]);
+    /* 2026-12-06: 2回目(5分前)に初めて出る万舟狙いは成績が悪い(検証73%)ので出さない */
+    if (res && sg === 1) res = res.filter(t => t.k !== "万舟");
     G.tries[tk] = (G.tries[tk] || 0) + 1;
     const last = sg === 0 ? dl - now.min < 3 : dl - now.min < 1.5;
     if (s === "done" || G.tries[tk] >= 8 || last) {
