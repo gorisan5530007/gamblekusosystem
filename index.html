@@ -3033,7 +3033,7 @@ function saveProxy(){ try{ localStorage.setItem("kyoteiProxy",JSON.stringify({u:
 (function(){
   /* 初期値: 自分の中継(Cloudflare Workers)。設定欄で変えるとブラウザに保存され、そちらが優先される */
   document.getElementById("proxyUrl").value="https://kyotei-proxy.gorisan5530007.workers.dev";
-  document.getElementById("proxyKey").value="gori5219";
+  document.getElementById("proxyKey").value="";   /* 2026-12-06: 鍵はファイルに書かない */
   try{ const v=JSON.parse(localStorage.getItem("kyoteiProxy")||"{}"); if(v.u) document.getElementById("proxyUrl").value=v.u; if(v.k) document.getElementById("proxyKey").value=v.k; }catch(e){}
 })();
 function comboUrls(){
