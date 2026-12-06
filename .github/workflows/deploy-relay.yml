@@ -14,5 +14,5 @@ jobs:
       - name: 差し替え
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+          CF_ACCOUNT_ID: 2e6adc410a8c0d4703611ef5b958cffd
         run: python relay/deploy_relay.py
