@@ -345,6 +345,11 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
     </div>
     <div class="hint" id="pushMsg" style="margin-top:6px"></div>
     <div id="pushLog" style="font-size:12px;margin-top:6px;white-space:pre-wrap"></div>
+    <div id="pcBox" style="margin-top:10px;padding:8px;border:1px solid rgba(128,128,128,.35);border-radius:8px;font-size:13px">
+      <b>自動投稿のパソコン</b> <span id="pcSt">確認中…</span>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button type="button" onclick="pcRestart()">★★お知らせを立ち上げ直す</button><button type="button" class="sub" onclick="pcLoad()">状態を見る</button></div>
+      <div class="hint">パソコンの見張りが10分おきに合図を送っています。30分来ないとスマホに通知が届きます。ボタンを押すと、パソコンが次の見張りのとき(10分以内)に自動投稿の Chrome を閉じて★★お知らせを立ち上げ直します。</div>
+    </div>
     <div class="hint">締切10分前と5分前の2回判定して、選んだものが出たレースをこの端末に通知します(2回目は、1回目になかった目だけ)。★★=期待値0.9以上・5〜20倍・強さ指数も一致、★=強さ指数の一致なし、基本の買い目=割安度1.2以上・50倍以下(デスクの買い目。1日に40レースほど出ます)。選び方を変えたら「選んだものを保存」を押してください。判定は中継(Cloudflare)の上で動くので、このページを閉じていても届きます。毎朝、パソコンから今日のレースのデータが送られている必要があります。iPhone は、共有ボタンから「ホーム画面に追加」して、そのアイコンから開いたときだけ受け取れます。</div>
   </details>
 </section>
@@ -1056,7 +1061,7 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint">版2026-12-06c</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint">版2026-12-08a</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -3804,6 +3809,23 @@ function pickTimeline(v,r){
 }
 /* 2026-12-02: プッシュ通知を押したら、そのレースを開いて自動取得・判定する。
    デスクを新しく開いたとき(?race=場-R)と、もう開いているデスクに通知の受け口(sw.js)から合図が来たときの両方 */
+/* 2026-12-08: 自動投稿のパソコンの見張り(状態の表示と、立ち上げ直しの指示) */
+function pcEsc(t){ return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]); }
+function pcBase(){ const pu=(document.getElementById("proxyUrl").value||"").trim().replace(/\/$/,""), pk=(document.getElementById("proxyKey").value||"").trim(); return pu&&pk?`${pu}/?key=${encodeURIComponent(pk)}`:null; }
+async function pcLoad(){
+  const el=document.getElementById("pcSt"), b=pcBase(); if(!el) return; if(!b){ el.textContent="(自動取得の設定で中継の鍵を入れると表示されます)"; return; }
+  try{ const j=await (await fetch(b+"&pc=1&t="+Date.now(),{cache:"no-store"})).json();
+    if(!j.last){ el.textContent="まだ合図が届いていません"; return; }
+    const st=j.st||{}, ok=j.ago<=25;
+    el.innerHTML=`${ok?"🟢":"🔴"} 最後の合図 ${j.ago}分前`+(st.star!=null?` ・★★お知らせ ${st.star?"動いている":"止まっている"}`:"")+(st.noteOk?` ・note 最後の成功 ${pcEsc(st.noteOk)}`:"")+(st.noteBad?" ・⚠️note 失敗続き":"")+(j.cmd?" ・立ち上げ直し待ち":"")+(st.fixed?` ・最後の自動回復 ${pcEsc(st.fixed)}`:"");
+  }catch(e){ el.textContent="状態を取れませんでした"; }
+}
+async function pcRestart(){
+  const b=pcBase(); if(!b){ alert("自動取得の設定で中継の鍵を入れてください"); return; }
+  if(!confirm("パソコンの★★お知らせを立ち上げ直しますか?(10分以内に行われます)")) return;
+  try{ const j=await (await fetch(b+"&cmd=restart",{cache:"no-store"})).json(); document.getElementById("pcSt").textContent=j.ok?"指示を送りました。10分以内に立ち上げ直します":"送れませんでした"; }catch(e){ document.getElementById("pcSt").textContent="送れませんでした"; }
+}
+try{ setTimeout(pcLoad,1500); setInterval(pcLoad,120000); }catch(e){}
 function openRaceParam(s){
   const m=String(s||"").match(/^(\d{1,2})-(\d{1,2})$/); if(!m||!VENMAP[+m[1]]||+m[2]<1||+m[2]>12) return false;
   pickTimeline(+m[1],+m[2]);

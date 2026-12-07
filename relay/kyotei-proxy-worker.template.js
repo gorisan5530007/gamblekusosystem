@@ -73,7 +73,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-06b";   // 万舟狙い(100〜300倍・乖離1.2倍以上、1着艇にお金が入った目と5分前に初めて出た目は外す)
+const VER_STAR = "2026-12-08a";   // 万舟狙い(100〜300倍・乖離1.2倍以上、1着艇にお金が入った目と5分前に初めて出た目は外す)
 //   // 結果に単勝・2連単も読み、「基本の買い目を単勝/2連単で買ったら」を追跡
 //   // 通知した目の結果(3連単の着順と払戻)を、締切の6分後から取りに行く(?results=1)
 //   // 通知を押すと、そのレースをデスクで開く(url に ?race=場-R)
@@ -330,6 +330,16 @@ async function sendPush(KV, title, body, tag, only, url) {
   return { sent, n: subs.length, errs };
 }
 
+/* 2026-12-08: パソコンの見張りの合図が30分来なければ、スマホに知らせる(7:30〜23:30の間・止まっている間は1回だけ) */
+async function pcWatch(KV, now) {
+  if (now.min < 450 || now.min > 1410) return;
+  if (G.pcChk && Date.now() - G.pcChk < 5 * 60e3) return; G.pcChk = Date.now();
+  const hb = await KV.get("hb", "json"); if (!hb || !hb.t || hb.alerted) return;
+  const ago = (Date.now() - hb.t) / 60000; if (ago < 30) return;
+  try { await sendPush(KV, "🚨 パソコンからの合図が止まっています", `${Math.round(ago)}分前から応答がありません。電源・ネット・スリープを確かめてください`, "pc"); } catch (e) {}
+  hb.alerted = true; await KV.put("hb", JSON.stringify(hb));
+}
+
 /* ── 取りに行く ── */
 const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "ja,en-US;q=0.7,en;q=0.3" };
 async function getText(url, referer) {
@@ -451,6 +461,7 @@ let G = { ymd: "", idx: null, ven: {}, tries: {}, last: {}, lastRes: {} };   // 
 async function tick(env) {
   const KV = env.KV; if (!KV) return "KVが結びついていません";
   const now = jst();
+  try { await pcWatch(KV, now); } catch (e) {}
   if (G.ymd !== now.ymd || !G.idx) { G = { ymd: now.ymd, idx: await KV.get(`d:${now.ymd}:idx`, "json"), ven: {}, tries: {}, last: {}, lastRes: {}, w20: null }; }
   const idx = G.idx; if (!idx) return "今日の下ごしらえデータがまだ届いていません";
   try { await resultsTick(KV, now); } catch (e) {}
@@ -514,9 +525,20 @@ async function tick(env) {
 async function api(request, env, u, cors) {
   const KV = env.KV, J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
-  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
+  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
+  /* 2026-12-08: パソコンの見張り。?hb=1(POST, パソコン→中継の生存の合図と状態)、?pc=1(デスク→今の状態)、?cmd=restart(デスク→立ち上げ直しの指示)、?cmd=get(パソコン→指示の受け取り) */
+  if (q.has("hb")) { let B = {}; try { B = await request.json(); } catch (e) {}
+    const old = (await KV.get("hb", "json")) || {}; const hb = { t: Date.now(), st: B || {}, alerted: false, noteAlert: old.noteAlert || 0 };
+    if (old.alerted) { try { await sendPush(KV, "✅ パソコンが復旧しました", `見張りの合図が戻りました(${jst().hm})`, "pc"); } catch (e) {} }
+    if (B && B.noteBad && Date.now() - (old.noteAlert || 0) > 3600e3) { try { await sendPush(KV, "⚠️ note の投稿が失敗続きです", String(B.noteMsg || "").slice(0, 120), "pcnote"); } catch (e) {} hb.noteAlert = Date.now(); }
+    await KV.put("hb", JSON.stringify(hb)); const c = await KV.get("cmd", "json"); return J({ ok: true, cmd: c && Date.now() - c.t < 3600e3 ? c.c : null }); }
+  if (q.has("pc")) { const hb = (await KV.get("hb", "json")) || {}; const c = await KV.get("cmd", "json"); return J({ last: hb.t || null, ago: hb.t ? Math.round((Date.now() - hb.t) / 60000) : null, st: hb.st || {}, cmd: c || null }); }
+  if (q.has("cmd")) { const c = q.get("cmd");
+    if (c === "restart") { await KV.put("cmd", JSON.stringify({ c: "restart", t: Date.now() }), { expirationTtl: 7200 }); return J({ ok: true }); }
+    if (c === "done") { await KV.delete("cmd"); return J({ ok: true }); }
+    return J({ error: "指定が違います" }, 400); }
   if (q.has("sub")) { const B = await request.json(), s = B.sub; if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return J({ error: "宛先の形が違います" }, 400);
     const subs = ((await KV.get("subs", "json")) || []).filter(x => x.endpoint !== s.endpoint); const bw = B.want; const want = Array.isArray(bw) ? bw.filter(c => CATS.includes(c)) : null;
     subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, ...(want && want.length ? { want } : {}) });
