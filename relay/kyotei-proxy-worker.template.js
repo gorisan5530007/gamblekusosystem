@@ -73,7 +73,8 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-09";   // 2026-12-09: 1コースの差され型/捲られ型・2コースの差し上手/下手を記録
+const VER_STAR = "2026-12-09b";   // 外し条件(A1が3人以上・頭の一周3〜4位・1コース差され型)を記録
+//   // 2026-12-09: 1コースの差され型/捲られ型・2コースの差し上手/下手を記録
 //   // 万舟狙い(100〜300倍・乖離1.2倍以上、1着艇にお金が入った目と5分前に初めて出た目は外す)
 //   // 結果に単勝・2連単も読み、「基本の買い目を単勝/2連単で買ったら」を追跡
 //   // 通知した目の結果(3連単の着順と払戻)を、締切の6分後から取りに行く(?results=1)
@@ -381,6 +382,14 @@ async function runOne(M, x, ymd, w20) {
     if (res === null) return ["retry", `${nm}: ${why}`, null];
     /* 2026-12-06: 万舟狙いは、20分前→いまで1着艇にお金が入った(1着の見込みが1.03倍以上)目を外す(検証: 入った目83%・それ以外 約135%) */
     if (w20) { const wn = winShare(odds); res = res.filter(t => !(t.k === "万舟" && w20[t.c[0]] && (wn[t.c[0]] || 0) / w20[t.c[0]] >= 1.03)); }
+    /* 2026-12-09b: 外れやすい条件(検証_外れる要素を探す)。買い目は変えず、印として残す */
+    { const nA1 = x.e.filter(b => b.g === "A1").length, laps = Object.fromEntries(Object.entries(ori).filter(([l, t]) => t && t[0] !== null).map(([l, t]) => [+l, t[0]]));
+      const in1 = x.e.find(b => (((boats[b.lane] || {}).ex_course) || b.lane) === 1), t1 = in1 && in1.ty ? in1.ty[0] : "";
+      for (const t of res) { const f = [], a = +t.c[0];
+        if (nA1 >= 3) f.push("A1×3");
+        if (Object.keys(laps).length === 6 && laps[a] !== undefined) { const rk = 1 + Object.values(laps).filter(v => v < laps[a]).length; if (rk >= 3 && rk <= 4) f.push("頭一周3-4位"); }
+        if (t1 === "差され型") f.push("1差され");
+        t.ng = f.join("/"); } }
     const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length, nm2 = res.filter(t => t.k === "万舟").length;
     return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点)`, res];
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
@@ -423,15 +432,17 @@ async function resultsTick(KV, now) {
 }
 /* 通知した目(★★・★・基本)と結果を合わせる。同じ目は最初に判定したときのオッズで1回だけ数える */
 function joinResults(st, R) {
-  const seen = new Set(), rows = [], sum = {}, byType = {};
+  const seen = new Set(), rows = [], sum = {}, byType = {}, sumNg = {};
   for (const p of st.picks || []) {
-    const [hm, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p, cats = [], ty = p[13] || "";
+    const [hm, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p, cats = [], ty = p[13] || "", ng = p[14] === undefined ? null : p[14];
     if (k === "★★" || k === "★" || k === "万舟") cats.push(k); if (b || k === "基本") cats.push("基本");
     for (const cat of cats) {
       const id = `${v}-${r}-${c}-${cat}`; if (seen.has(id)) continue; seen.add(id);
       const x = R[`${v}-${r}`]; let res = "待ち", pay = 0;
       if (x) { if (x.c === c) { res = "的中"; pay = x.pay; } else if (x.c2 === c) { res = "的中"; pay = x.pay2; } else if (!x.c) res = "結果なし"; else res = "はずれ"; }
-      rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c, o, ev, at: hm, res, pay, win: x && x.c ? x.c : null, ty });
+      rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c, o, ev, at: hm, res, pay, win: x && x.c ? x.c : null, ty, ng });
+      /* 2026-12-09b: 外し版(外し条件に当たらない目だけ)の成績。条件を記録し始める前の目は数えない */
+      if (ng === "") { const X = sumNg[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (res !== "待ち" && res !== "結果なし") { X.n++; X.inv += 100; X.ret += pay; if (res === "的中") X.hit++; } }
       const S = sum[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
       if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; }
       /* 2026-12-09: 1コースの型ごとの成績 */
@@ -458,7 +469,7 @@ function joinResults(st, R) {
       if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; }
     }
   }
-  return { rows, sum, byType };
+  return { rows, sum, byType, sumNg };
 }
 /* ── 1分ごとの仕事 ── */
 let G = { ymd: "", idx: null, ven: {}, tries: {}, last: {}, lastRes: {} };   // 同じ起動の間だけ覚えておくもの(消えても、取り直すだけ)
@@ -506,7 +517,7 @@ async function tick(env) {
       /* 2026-12-09: 1号艇の1コース型・2号艇の2コース型(枠なり前提。パソコンが digest の e.ty で送る) */
       const ty = (() => { const e1 = x.e.find(b => b.lane === 1), e2 = x.e.find(b => b.lane === 2); return `${((e1 && e1.ty) || [])[0] || ""}|${((e2 && e2.ty) || [])[1] || ""}`; })();
       const tl = ty.split("|").map((t, i) => t && t !== "ふつう" ? `${i + 1}コース${t}` : "").filter(Boolean).join("・");
-      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4), ty]);
+      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4), ty, t.ng || ""]);
       /* 2026-12-01: ★★・★・基本の買い目を区分ごとに。同じ目でも区分ごとに1回だけ送る(★の目が基本にも入るときは両方に出る) */
       const sent = st.sent[k] || [], items = [];
       for (const t of res || []) {
