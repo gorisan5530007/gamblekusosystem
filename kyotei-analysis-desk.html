@@ -369,6 +369,11 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
   <div class="msg" id="comboMsg"></div>
   <div id="comboOut"></div>
 
+  <details id="tkBox" class="sub" ontoggle="if(this.open) tkLoad()"><summary>展開データ(結果から集計)</summary>
+    <p class="hint">直近約15か月のレース結果から、各選手が今日のコースで「どう勝ち・どう負けてきたか」を数えました(1コースは負け方、2〜6コースは勝ち方)。1マークで仕掛けた回数・抵抗した回数は結果からは分からないので入っていません。中継の鍵が入っていると表示されます(毎朝1時のデータ)。</p>
+    <div class="row" style="gap:8px"><button type="button" onclick="tkLoad()">読み込む</button><span id="tkMsg" class="hint"></span></div>
+    <div id="tkOut" style="overflow-x:auto"></div>
+  </details>
   <details id="m1Box" class="sub"><summary>1マーク判定(展開アニメーション)</summary>
     <p class="hint">出走表・直前情報・直前オッズから、スタートから1マークまでの動きを物理計算で描きます(水面図・不良航法・引き波込み)。買い/見送りは1マーク判定の検証済みの条件です。</p>
     <p id="m1Wait" class="hint">レースを判定すると、ここに1マークのアニメーションが出ます。</p>
@@ -1063,7 +1068,7 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint">版2026-12-10b</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint">版2026-12-10c</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -3813,6 +3818,30 @@ function pickTimeline(v,r){
    デスクを新しく開いたとき(?race=場-R)と、もう開いているデスクに通知の受け口(sw.js)から合図が来たときの両方 */
 /* 2026-12-08: 自動投稿のパソコンの見張り(状態の表示と、立ち上げ直しの指示) */
 function pcEsc(t){ return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]); }
+
+/* 2026-12-10: 展開データ(結果から集計)。中継の ?rt= から、今日の下ごしらえデータの選手ごとの成績を読む */
+async function tkLoad(){
+  const msg=document.getElementById("tkMsg"), out=document.getElementById("tkOut"), b=pcBase();
+  if(!b){ msg.textContent="自動取得の設定で中継の鍵を入れると表示されます"; return; }
+  const L=[1,2,3,4,5,6].map(i=>({lane:i,tb:((document.getElementById("reg"+i)||{}).value||"").trim(),c:+((document.getElementById("crs"+i)||{}).value||i)}));
+  if(L.some(x=>!/^\d{4}$/.test(x.tb))){ msg.textContent="出走表(登録番号)を先に取り込んでください"; return; }
+  msg.textContent="読み込み中…";
+  let j; try{ j=await (await fetch(b+"&rt=1&tb="+L.map(x=>x.tb).join(",")+"&t="+Date.now(),{cache:"no-store"})).json(); }catch(e){ msg.textContent="読み込めませんでした"; return; }
+  const R=j.racers||{}; L.sort((a,b)=>a.c-b.c);
+  const BCc=["#fff","#000","#e33","#24d","#ee2","#2a4"], FTc=["#000","#fff","#fff","#fff","#000","#fff"];
+  const pct=(a,b)=>b?Math.round(a/b*100)+"%":"-";
+  const cell=(x,i)=>{ const r=R[x.tb], v=r&&r.cs&&r.cs[String(x.c)]; return v?v[i]:null; };
+  const hd=L.map(x=>`<th style="background:${BCc[x.lane-1]};color:${FTc[x.lane-1]};padding:3px 6px">${x.c}コース<br>${x.lane}号艇 ${x.tb}</th>`).join("");
+  const ty=L.map(x=>{ const r=R[x.tb]||{}; const t=x.c===1?(r.c1&&r.c1.type):(x.c===2?(r.c2&&r.c2.type):""); return `<td>${t&&t!=="ふつう"?`<b>${t}</b>`:(t||"-")}</td>`; }).join("");
+  const row=(lab1,lab2,i)=>`<tr><th style="text-align:left;font-weight:normal;white-space:nowrap">${lab1}<span style="color:var(--mut,#888)"> / ${lab2}</span></th>`+L.map(x=>{ const v=cell(x,i), n=cell(x,0), w=cell(x,1);
+      if(v===null) return "<td>-</td>"; const base=x.c===1?(n-w):w; return `<td>${v}<span style="font-size:11px;color:var(--mut,#888)"> (${pct(v,base)})</span></td>`; }).join("")+"</tr>";
+  const r1=`<tr><th style="text-align:left;font-weight:normal">1着/出走</th>`+L.map(x=>{ const n=cell(x,0), w=cell(x,1); return n===null?"<td>-</td>":`<td><b>${w}/${n}</b> <span style="font-size:11px;color:var(--mut,#888)">(${pct(w,n)})</span></td>`; }).join("")+"</tr>";
+  const r23=`<tr><th style="text-align:left;font-weight:normal">2・3着に残る</th>`+L.map(x=>{ const n=cell(x,0), w=cell(x,1), t=cell(x,6); return n===null?"<td>-</td>":`<td>${t}/${n-w} <span style="font-size:11px;color:var(--mut,#888)">(${pct(t,n-w)})</span></td>`; }).join("")+"</tr>";
+  out.innerHTML=`<table style="border-collapse:collapse;font-size:12px;text-align:center;white-space:nowrap"><tr><th></th>${hd}</tr><tr><th style="text-align:left;font-weight:normal">型</th>${ty}</tr>${r1}`+
+    row("差され負け","差し勝ち",2)+row("まくられ負け","まくり勝ち",3)+row("まくり差され負け","まくり差し勝ち",4)+row("その他の負け","抜き・恵まれ勝ち",5)+r23+`</table>
+    <p class="hint">1コースの列は「負け数(負けのうちの割合)」、2〜6コースの列は「勝ち数(勝ちのうちの割合)」。コースは出走表のコース欄(展示の進入を入れるとそのコース)。</p>`;
+  msg.textContent=`${j.ymd}のデータ`+(Object.values(R).some(v=>v&&v.cs)?"":"(まだ届いていません。明日の朝1時から入ります)");
+}
 function pcBase(){ const pu=(document.getElementById("proxyUrl").value||"").trim().replace(/\/$/,""), pk=(document.getElementById("proxyKey").value||"").trim(); return pu&&pk?`${pu}/?key=${encodeURIComponent(pk)}`:null; }
 async function pcLoad(){
   const el=document.getElementById("pcSt"), b=pcBase(); if(!el) return; if(!b){ el.textContent="(自動取得の設定で中継の鍵を入れると表示されます)"; return; }
