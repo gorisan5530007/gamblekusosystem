@@ -22,13 +22,27 @@ def call(method, path, data=None, ctype=None, raw=False):
     return (body, ct) if raw else json.loads(body)
 
 
+def get_v2(want=None, tries=8):
+    """2026-12-10: 差し替え直後は Cloudflare が「版がない(10222)」を返すことがあるので、少し待って読み直す"""
+    import time
+    for i in range(tries):
+        req = urllib.request.Request(API + f"/accounts/{acc}/workers/scripts/{NAME}/content/v2", method="GET", headers={"Authorization": f"Bearer {TOKEN}"})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r: body = r.read(); ct = r.headers.get("Content-Type", "")
+            if want is None or want in body.decode("utf-8", "replace"): return body, ct
+        except urllib.error.HTTPError as e:
+            if i == tries - 1: sys.exit(f"Cloudflare がエラーを返しました({e.code}) content/v2: {e.read().decode('utf-8', 'replace')[:400]}")
+        time.sleep(15)
+    return body, ct
+
+
 acc = os.environ.get("CF_ACCOUNT_ID", "").strip()
 if not acc:
     accs = call("GET", "/accounts").get("result") or []
     if len(accs) != 1: sys.exit(f"アカウントを1つに決められません({len(accs)}件)。Secrets に CF_ACCOUNT_ID を入れてください")
     acc = accs[0]["id"]
 
-body, ct = call("GET", f"/accounts/{acc}/workers/scripts/{NAME}/content/v2", raw=True)
+body, ct = get_v2()
 text = body.decode("utf-8", "replace")
 if "multipart" in ct:
     msg = email.message_from_bytes(b"Content-Type: " + ct.encode() + b"\r\n\r\n" + body)
@@ -52,7 +66,7 @@ parts = [
 r = call("PUT", f"/accounts/{acc}/workers/scripts/{NAME}/content", data=b"".join(parts), ctype=f"multipart/form-data; boundary={b}")
 if not r.get("success"): sys.exit("差し替えに失敗しました: " + json.dumps(r.get("errors"), ensure_ascii=False)[:400])
 
-body, ct = call("GET", f"/accounts/{acc}/workers/scripts/{NAME}/content/v2", raw=True)
+body, ct = get_v2(ver.group(1) if ver else None)
 ok = ver and ver.group(1) in body.decode("utf-8", "replace")
 print(f"中継を差し替えました: {NAME} 版 {ver.group(1) if ver else '?'} 確認={'OK' if ok else '版の文字が見つからない'}")
 if not ok: sys.exit(1)
