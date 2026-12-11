@@ -3912,7 +3912,7 @@ function rcHtml(o, O, vn, rno){
   const risk=Object.keys(km).length?(((km["差され負け"]||0)+(km["捲り差され"]||0))>(km["捲られ"]||0)?"差され":"捲られ"):"—";
   const keep=B.slice(1).map(b=>`<span class="kp">${chip(b.lane,18,11)}${pct(b.keep)}%</span>`).join("");
   const lo=0.08,hi=0.20,X=s=>((Math.min(hi,Math.max(lo,s==null?0.17:s))-lo)/(hi-lo)*100);
-  const dots=B.map(b=>`<div class="sr"><span class="sl">${chip(b.lane,22,13)}</span><span class="ax"><i style="left:${X(b.ast).toFixed(1)}%;background:${BC[b.lane][b.lane===1?0:2]}"></i><em style="left:${X(b.ast).toFixed(1)}%">${st2(b.ast)}</em></span><span class="fs">${pct(b.fast)}%</span></div>`).join("");
+  const dots=B.map(b=>`<div class="sr"><span class="sl">${chip(b.lane,22,13)}</span><span class="ax"><i style="left:${X(b.ast).toFixed(1)}%;background:${BC[b.lane][b.lane===1?0:2]}"></i><em style="left:${X(b.ast).toFixed(1)}%${X(b.ast)>78?";transform:translate(calc(-100% - 12px),-50%)":""}">${st2(b.ast)}</em></span><span class="fs">${pct(b.fast)}%</span></div>`).join("");
   const ticks=[0.08,0.10,0.12,0.14,0.16,0.18,0.20].map(t=>`<span style="left:${X(t).toFixed(1)}%">${st2(t)}</span>`).join("");
   const css=`*{box-sizing:border-box;margin:0}body{background:transparent;font-family:"BIZ UDPGothic","Hiragino Kaku Gothic ProN","Yu Gothic","Noto Sans CJK JP",sans-serif;color:#E9EFF5}
 .pg{max-width:540px;margin:0 auto;padding:0 0 10px;background:#0A1622;border-radius:12px;overflow:hidden}
