@@ -256,6 +256,42 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 .sc-t{white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
 @media(min-width:900px){.pk-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 12px;align-items:start}}
 @media(max-width:640px){input[type=number]{font-size:16px;width:78px}}
+
+/* 2026-12-11b: 通知の結果を見やすく */
+.rchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.rchips label.ck{border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 6px;font-size:12.5px;background:var(--field)}
+.rchips label.ck input{width:15px;height:15px}
+.rchips label.ck:has(input:not(:checked)){opacity:.45}
+table.rsum{width:100%;font-size:13px;margin:6px 0 2px}
+table.rsum th,table.rsum td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.rsum th:first-child,table.rsum td:first-child{text-align:left;white-space:normal}
+table.rsum tr.tot td{font-weight:700;border-bottom:0;border-top:2px solid var(--line-strong,var(--line))}
+table.rsum .pl{font-weight:700}
+.pos{color:#4CC97E}.neg{color:#F07B6E}
+.rbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
+.rbar button{font-size:12.5px;padding:4px 10px;border-radius:999px}
+.rbar button[aria-pressed=true]{border-color:#4CC97E;color:#4CC97E;font-weight:700}
+table.rlist{width:100%;font-size:13px}
+table.rlist td{padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+table.rlist td.t{white-space:nowrap;line-height:1.35}
+table.rlist td.t small{display:block;color:var(--faint);font-size:11px}
+table.rlist td.k{white-space:nowrap;line-height:1.35}
+table.rlist td.k small{display:block;color:var(--faint);font-size:10.5px;white-space:normal;max-width:6em}
+table.rlist{table-layout:fixed}
+table.rlist td.t{width:5.6em}
+table.rlist td.t .kc{display:block;font-size:12px;font-weight:700;margin-top:2px}
+table.rlist .cb sup{font-size:9px;color:#F2C14E;margin-left:1px}
+table.rlist td.k{width:5.2em}
+table.rlist td.r{width:5.4em}
+table.rlist td.c{line-height:1.6;white-space:normal;word-break:keep-all}
+table.rlist .cb{display:inline-block;margin:0 10px 0 0;letter-spacing:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.rlist .cb small{color:var(--faint);font-size:11px;margin-left:2px}
+table.rlist .cb.h{color:#4CC97E;font-weight:700}
+table.rlist .cb.x{opacity:.55}
+table.rlist td.r{white-space:nowrap;text-align:right}
+table.rlist tr.hit td{background:rgba(76,201,126,.10)}
+.rmore{width:100%;margin-top:6px;font-size:13px}
+.panel.fold[data-open]>h2:first-child{font-size:17px;color:var(--text)}
 </style>
 </head>
 <body>
@@ -267,7 +303,7 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 </header>
 
 <!-- ══ 今日のレース ══ -->
-<section class="panel" id="todayPanel">
+<section class="panel fold" data-fold="today" data-open="1" id="todayPanel">
   <h2>今日のレース</h2>
   <div id="tlBox">
     <div class="row" style="gap:8px">
@@ -281,28 +317,38 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 </section>
 
 <!-- ══ 2026-12-02: プッシュ通知で出た買い目の結果(中継が締切の6分後から結果を取りに行く) ══ -->
-<section class="panel" id="resPanel">
+<section class="panel fold" data-fold="res" data-open="1" id="resPanel">
   <h2>通知の結果(今日)</h2>
-  <div class="row" style="gap:8px;flex-wrap:wrap">
+  <div class="row" style="gap:8px;align-items:center">
     <button type="button" onclick="resLoad()">更新</button>
-    <label class="ck"><input type="checkbox" id="resR2" checked onchange="resRender()"> ★★</label>
-    <label class="ck"><input type="checkbox" id="resR1" checked onchange="resRender()"> ★</label>
-    <label class="ck"><input type="checkbox" id="resRh" checked onchange="resRender()"> ◎</label>
-    <label class="ck"><input type="checkbox" id="resRb" checked onchange="resRender()"> 基本の買い目</label>
-    <label class="ck"><input type="checkbox" id="resRm" checked onchange="resRender()"> 万舟狙い</label>
-    <label class="ck"><input type="checkbox" id="resRt" checked onchange="resRender()"> 基本→単勝</label>
-    <label class="ck"><input type="checkbox" id="resRn" checked onchange="resRender()"> 基本→2連単</label>
-    <label class="ck"><input type="checkbox" id="resRe" checked onchange="resRender()"> 期待値1.0→単勝</label>
-    <label class="ck"><input type="checkbox" id="resRe2" checked onchange="resRender()"> 期待値1.0→単勝(2〜4号艇・人気2〜5倍)</label>
-    <span class="msg" id="resMsg"></span>
+    <span class="msg" id="resMsg" style="margin:0"></span>
   </div>
-  <div id="resSum" style="margin:8px 0;font-size:14px"></div>
-  <div style="overflow-x:auto"><table id="resTbl" style="width:100%"></table></div>
-  <div class="hint">区分の下の印: 1差=1コースが差され型、1捲=1コースが捲られ型、2差◯=2コースが差し上手、2差✕=2コースが差し下手、外=外れやすい条件(A1が3人以上・頭の一周3〜4位・1コース差され型)に当たる目。<br>「基本→単勝」「基本→2連単」は、基本の買い目が出た目の1着の艇を単勝で、1着-2着を2連単で買ったとした場合です(同じレースで同じ券は1回だけ。過去の検証では、どちらも的中率が上がって回収率は3連単と同じくらい)。「万舟狙い」は100〜300倍の3連単のうち、AIの確率がオッズの示す確率の1.2倍以上の目を全部(締切10分前のオッズで判定し直した検証で、9/19〜12/3に2,883レース・平均5.4点・的中率3.1%・回収率116.0%)。「期待値1.0→単勝」は期待値1.0以上・50倍以下の目の1着艇の単勝(過去の後から判定で111〜115%)、「2〜4号艇・人気2〜5倍」はそのうち2〜4号艇で3連単オッズから見た1着確率15%以上の艇(同117〜121%)。プッシュ通知で出た目を1点100円で買ったとして計算します(同じ目は最初に判定したときのオッズで1回だけ)。結果は締切の6分後から2分おきに取りに行きます。この欄は開いている間、1分ごとに更新されます。欠場による返還は数えていません。</div>
+  <div class="rchips" id="resChips">
+    <label class="ck"><input type="checkbox" id="resR2" checked onchange="resSaveOn();resRender()"> ★★</label>
+    <label class="ck"><input type="checkbox" id="resR1" checked onchange="resSaveOn();resRender()"> ★</label>
+    <label class="ck"><input type="checkbox" id="resRh" checked onchange="resSaveOn();resRender()"> ◎</label>
+    <label class="ck"><input type="checkbox" id="resRb" checked onchange="resSaveOn();resRender()"> 基本</label>
+    <label class="ck"><input type="checkbox" id="resRm" checked onchange="resSaveOn();resRender()"> 万舟狙い</label>
+    <label class="ck"><input type="checkbox" id="resRt" onchange="resSaveOn();resRender()"> 基本→単勝</label>
+    <label class="ck"><input type="checkbox" id="resRn" onchange="resSaveOn();resRender()"> 基本→2連単</label>
+    <label class="ck"><input type="checkbox" id="resRe" onchange="resSaveOn();resRender()"> 期待値→単勝</label>
+    <label class="ck"><input type="checkbox" id="resRe2" onchange="resSaveOn();resRender()"> 期待値→単勝(2〜4号艇)</label>
+  </div>
+  <div id="resSum"></div>
+  <details class="sub" id="resMore"><summary>1コースの型ごと・外し版</summary><div id="resExtra" style="padding-bottom:10px"></div></details>
+  <div class="rbar">
+    <button type="button" id="resFAll" aria-pressed="true" onclick="resFilt('all')">全部</button>
+    <button type="button" id="resFHit" aria-pressed="false" onclick="resFilt('hit')">的中だけ</button>
+    <button type="button" id="resFWait" aria-pressed="false" onclick="resFilt('wait')">結果待ち</button>
+    <span class="hint" id="resCnt" style="margin:0"></span>
+  </div>
+  <div style="overflow-x:auto"><table id="resTbl" class="rlist"></table></div>
+  <button type="button" class="rmore" id="resMoreBtn" onclick="resShow+=20;resRender()" hidden></button>
+  <details class="sub"><summary>印と区分の説明</summary><div class="hint">区分の下の印: 1差=1コースが差され型、1捲=1コースが捲られ型、2差◯=2コースが差し上手、2差✕=2コースが差し下手。買い目の後ろの「外」=外れやすい条件(A1が3人以上・頭の一周3〜4位・1コース差され型)に当たる目。<br>同じレース・同じ区分の目は1行にまとめています(緑=的中、薄い字=はずれ、小さい数字=オッズ、結果の欄の番号=実際の着順)。<br>上の丸いボタンで表示する区分を選べます(この端末に保存)。<br>「基本→単勝」「基本→2連単」は、基本の買い目が出た目の1着の艇を単勝で、1着-2着を2連単で買ったとした場合です(同じレースで同じ券は1回だけ。過去の検証では、どちらも的中率が上がって回収率は3連単と同じくらい)。「万舟狙い」は100〜300倍の3連単のうち、AIの確率がオッズの示す確率の1.2倍以上の目を全部(締切10分前のオッズで判定し直した検証で、9/19〜12/3に2,883レース・平均5.4点・的中率3.1%・回収率116.0%)。「期待値→単勝」は期待値1.0以上・50倍以下の目の1着艇の単勝(過去の後から判定で111〜115%)、「2〜4号艇」はそのうち2〜4号艇で3連単オッズから見た1着確率15%以上の艇(同117〜121%)。<br>プッシュ通知で出た目を1点100円で買ったとして計算します(同じ目は最初に判定したときのオッズで1回だけ)。結果は締切の6分後から2分おきに取りに行きます。この欄は開いている間、1分ごとに更新されます。欠場による返還は数えていません。</div></details>
 </section>
 
 <!-- ══ 自動チェック ══ -->
-<section class="panel" id="scanPanel">
+<section class="panel fold" data-fold="scan" data-open="1" id="scanPanel">
   <h2>自動チェック</h2>
   <div class="row" style="gap:10px">
     <label class="ck big"><input type="checkbox" id="scanOn" onchange="scanToggle(this.checked)"> <b>締切前のレースを自動で判定する</b></label>
@@ -1068,7 +1114,7 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint">版2026-12-11</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint">版2026-12-11b</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -4012,23 +4058,47 @@ async function resLoad(){
   try{ RES=await pushCall("results=1"); m.textContent=`${RES.now} 時点`; m.className="msg ok"; resRender(); }
   catch(e){ m.textContent="取れませんでした: "+e.message; m.className="msg err"; }
 }
+/* 2026-12-11b: 見やすく — 集計は表、同じレース・区分の目は1行、最新12件から */
+const RES_IDS={"★★":"resR2","★":"resR1","◎":"resRh","基本":"resRb","万舟":"resRm","基本→単勝":"resRt","基本→2連単":"resRn","期待値1.0→単勝":"resRe","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"resRe2"};
+const RES_SHORT={"期待値1.0→単勝":"期待値→単勝","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"期待値→単勝(2〜4号艇)","万舟":"万舟狙い"};
+let resShow=12, resMode="all";
+(function(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiResOn")||"null"); if(o) Object.entries(RES_IDS).forEach(([c,id])=>{ const e=document.getElementById(id); if(e&&c in o) e.checked=!!o[c]; }); }catch(e){} })();
+function resSaveOn(){ try{ const o={}; Object.entries(RES_IDS).forEach(([c,id])=>{ o[c]=document.getElementById(id).checked; }); localStorage.setItem("kyoteiResOn",JSON.stringify(o)); }catch(e){} resShow=12; }
+function resFilt(m){ resMode=m; resShow=12; [["all","resFAll"],["hit","resFHit"],["wait","resFWait"]].forEach(([k,id])=>document.getElementById(id).setAttribute("aria-pressed",String(k===m))); resRender(); }
 function resRender(){
   if(!RES) return;
-  const on={"★★":document.getElementById("resR2").checked,"★":document.getElementById("resR1").checked,"◎":document.getElementById("resRh").checked,"基本":document.getElementById("resRb").checked,"万舟":document.getElementById("resRm").checked,"基本→単勝":document.getElementById("resRt").checked,"基本→2連単":document.getElementById("resRn").checked,"期待値1.0→単勝":document.getElementById("resRe").checked,"期待値1.0→単勝(2〜4号艇・人気2〜5倍)":document.getElementById("resRe2").checked};
-  const esc=t=>String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-  const yen=n=>(n<0?"−":"+")+Math.abs(n).toLocaleString()+"円";
-  const sum=Object.entries(RES.sum||{}).filter(([c])=>on[c]).map(([c,S])=>{ const pl=S.ret-S.inv;
-    return `<div><b>${c}</b> ${S.n}点 的中${S.hit} 投資${S.inv.toLocaleString()}円 払戻${S.ret.toLocaleString()}円 <b style="color:${pl>=0?"var(--ok,#2e7d32)":"var(--ng,#c62828)"}">${yen(pl)}</b>${S.inv?` 回収率${Math.round(S.ret/S.inv*100)}%`:""}${S.wait?` ・結果待ち${S.wait}点`:""}</div>`; });
-  const tot=Object.entries(RES.sum||{}).filter(([c])=>on[c]).reduce((a,[,S])=>({inv:a.inv+S.inv,ret:a.ret+S.ret}),{inv:0,ret:0});
-  /* 2026-12-09: 1号艇(1コース)の型ごとの成績。差され型=張って流れて内を差されやすい人、捲られ型=上から叩かれやすい人 */
-  const TY=["差され型","ふつう","捲られ型"], bt=Object.entries(RES.byType||{}).filter(([c])=>on[c]).map(([c,B])=>`<div style="font-size:12px;color:var(--mut,#777)">${esc(c)}: `+TY.filter(t=>B[t]&&B[t].n).map(t=>`1コース${t} ${B[t].n}点・的中${B[t].hit}・回収率${Math.round(B[t].ret/B[t].inv*100)}%`).join(" / ")+`</div>`).filter(h=>!/: <\/div>$/.test(h));
-  document.getElementById("resSum").innerHTML=(sum.length?sum.join(""):"まだ通知した目はありません")+(tot.inv?`<div style="margin-top:4px"><b>合計 ${yen(tot.ret-tot.inv)}(回収率${Math.round(tot.ret/tot.inv*100)}%)</b></div>`:"")+(bt.length?`<div style="margin-top:6px"><b style="font-size:12px">1コースの型ごと(12/9〜)</b>${bt.join("")}</div>`:"")+(()=>{ /* 2026-12-09b: 外し版=外し条件(A1が3人以上・頭の一周3〜4位・1コース差され型)に当たる目を除いた成績 */
-    const L=Object.entries(RES.sumNg||{}).filter(([c,X])=>on[c]&&X.n).map(([c,X])=>`<div style="font-size:12px;color:var(--mut,#777)">${esc(c)}: ${X.n}点・的中${X.hit}・回収率${Math.round(X.ret/X.inv*100)}%</div>`);
-    return L.length?`<div style="margin-top:6px"><b style="font-size:12px">外し版(外れやすい条件の目を除く・12/10〜)</b>${L.join("")}</div>`:""; })();
-  const rows=(RES.rows||[]).filter(x=>on[x.cat]).slice().sort((a,b)=>a.dl<b.dl?1:a.dl>b.dl?-1:0);
-  document.getElementById("resTbl").innerHTML=rows.length?`<tr><th>締切</th><th>レース</th><th>区分</th><th>組番</th><th style="text-align:right">オッズ</th><th>結果</th></tr>`+rows.map(x=>{
-    const st=x.res==="的中"?`<b style="color:var(--ok,#2e7d32)">的中 ${x.pay.toLocaleString()}円</b>`:x.res==="はずれ"?`はずれ(${esc(x.win)})`:esc(x.res);
-    return `<tr${x.res==="的中"?' style="background:rgba(46,125,50,.12)"':""}><td>${esc(x.dl)}</td><td><a href="#" style="color:inherit;text-decoration:underline" onclick="pickTimeline(${+x.v},${+x.r});return false">${esc(x.ven)} ${+x.r}R</a></td><td>${esc(x.cat)}${(()=>{ const t=String(x.ty||"").split("|"), a=[]; if(t[0]==="差され型") a.push("1差"); else if(t[0]==="捲られ型") a.push("1捲"); if(t[1]==="差し上手") a.push("2差◯"); else if(t[1]==="差し下手") a.push("2差✕"); if(x.ng) a.push("外"); return a.length?`<span style="display:block;font-size:10px;line-height:1.2;white-space:normal;max-width:5em;color:var(--mut,#777)" title="${esc((x.ng?"外し:"+x.ng+" ":"")+String(x.ty||""))}">${a.join(" ")}</span>`:""; })()}</td><td><b>${esc(x.c)}</b></td><td style="text-align:right">${x.o?(+x.o).toFixed(1)+"倍":"—"}</td><td>${st}</td></tr>`; }).join(""):"";
+  const on={}; Object.entries(RES_IDS).forEach(([c,id])=>{ on[c]=document.getElementById(id).checked; });
+  const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  const yen=n=>(n<0?"−":"+")+Math.abs(n).toLocaleString();
+  const cn=c=>RES_SHORT[c]||c;
+  const pct=(r,i)=>i?Math.round(r/i*100)+"%":"—";
+  /* 集計の表 */
+  const S=Object.entries(RES.sum||{}).filter(([c])=>on[c]);
+  const tot=S.reduce((a,[,X])=>({n:a.n+X.n,hit:a.hit+X.hit,inv:a.inv+X.inv,ret:a.ret+X.ret,wait:a.wait+(X.wait||0)}),{n:0,hit:0,inv:0,ret:0,wait:0});
+  const tr=(name,X,cls)=>{ const pl=X.ret-X.inv; return `<tr${cls?` class="${cls}"`:""}><td>${name}</td><td>${X.n}${X.wait?`<small style="color:var(--faint)"> 待${X.wait}</small>`:""}</td><td>${X.hit}</td><td class="pl ${pl>=0?"pos":"neg"}">${X.inv?yen(pl):"—"}</td><td>${pct(X.ret,X.inv)}</td></tr>`; };
+  document.getElementById("resSum").innerHTML=S.length?`<table class="rsum"><tr><th>区分</th><th>点</th><th>的中</th><th>収支(円)</th><th>回収率</th></tr>${S.map(([c,X])=>tr(esc(cn(c)),X)).join("")}${S.length>1?tr("合計",tot,"tot"):""}</table>`:`<div class="hint">まだ通知した目はありません</div>`;
+  /* 型ごと・外し版(折りたたみ) */
+  const TY=["差され型","ふつう","捲られ型"];
+  const bt=Object.entries(RES.byType||{}).filter(([c])=>on[c]).map(([c,B])=>{ const t=TY.filter(k=>B[k]&&B[k].n); return t.length?`<tr><td>${esc(cn(c))}</td>${TY.map(k=>B[k]&&B[k].n?`<td>${B[k].n}点・${B[k].hit}的中<br><b>${pct(B[k].ret,B[k].inv)}</b></td>`:"<td>—</td>").join("")}</tr>`:""; }).join("");
+  const ng=Object.entries(RES.sumNg||{}).filter(([c,X])=>on[c]&&X.n).map(([c,X])=>`<tr><td>${esc(cn(c))}</td><td>${X.n}</td><td>${X.hit}</td><td>${pct(X.ret,X.inv)}</td></tr>`).join("");
+  document.getElementById("resExtra").innerHTML=((bt?`<div class="hint" style="margin:4px 0 0">1コースの型ごと(12/9〜)</div><table class="rsum"><tr><th>区分</th><th>差され型</th><th>ふつう</th><th>捲られ型</th></tr>${bt}</table>`:"")+(ng?`<div class="hint" style="margin:10px 0 0">外し版 = 外れやすい条件の目を除いた成績(12/10〜)</div><table class="rsum"><tr><th>区分</th><th>点</th><th>的中</th><th>回収率</th></tr>${ng}</table>`:""))||`<div class="hint">まだありません</div>`;
+  /* 一覧: 同じレース・同じ区分の目を1行に */
+  const G=new Map();
+  (RES.rows||[]).filter(x=>on[x.cat]).forEach(x=>{ const k=x.dl+"|"+x.v+"|"+x.r+"|"+x.cat; let g=G.get(k); if(!g){ g={dl:x.dl,v:x.v,r:x.r,ven:x.ven,cat:x.cat,ty:x.ty,L:[]}; G.set(k,g); } g.L.push(x); });
+  let rows=[...G.values()].map(g=>{ const h=g.L.filter(x=>x.res==="的中"); const w=g.L.filter(x=>x.res!=="的中"&&x.res!=="はずれ");
+    g.st=h.length?"hit":w.length?"wait":"miss"; g.pay=h.reduce((a,x)=>a+(+x.pay||0),0); g.win=(g.L.find(x=>x.win)||{}).win||""; return g; });
+  rows.sort((a,b)=>a.dl<b.dl?1:a.dl>b.dl?-1:0);
+  const nAll=rows.length, nHit=rows.filter(g=>g.st==="hit").length, nWait=rows.filter(g=>g.st==="wait").length;
+  if(resMode==="hit") rows=rows.filter(g=>g.st==="hit"); else if(resMode==="wait") rows=rows.filter(g=>g.st==="wait");
+  document.getElementById("resCnt").textContent=nAll?`${nAll}レース(的中${nHit}・待ち${nWait})`:"";
+  const shown=rows.slice(0,resShow);
+  document.getElementById("resTbl").innerHTML=shown.map(g=>{
+    const t=String(g.ty||"").split("|"), mk=[]; if(t[0]==="差され型") mk.push("1差"); else if(t[0]==="捲られ型") mk.push("1捲"); if(t[1]==="差し上手") mk.push("2差◯"); else if(t[1]==="差し下手") mk.push("2差✕");
+    const cb=g.L.map(x=>`<span class="cb${x.res==="的中"?" h":x.res==="はずれ"?" x":""}"${x.ng?` title="外し:${esc(x.ng)}"`:""}>${esc(x.c)}<small>${x.o?(+x.o).toFixed(1):""}</small>${x.ng?`<sup>外</sup>`:""}</span>`).join("");
+    const r=g.st==="hit"?`<b class="pos">的中<br>${g.pay.toLocaleString()}円</b>`:g.st==="wait"?`<span style="color:var(--faint)">待ち</span>`:`<span style="color:var(--faint)">${esc(g.win)}</span>`;
+    return `<tr${g.st==="hit"?' class="hit"':""}><td class="t">${esc(g.dl)}<small><a href="#" style="color:inherit" onclick="pickTimeline(${+g.v},${+g.r});return false">${esc(g.ven)}${+g.r}R</a></small><span class="kc">${esc(cn(g.cat))}</span>${mk.length?`<small>${mk.join(" ")}</small>`:""}</td><td class="c">${cb}</td><td class="r">${r}</td></tr>`; }).join("")||(nAll?`<tr><td class="hint">該当なし</td></tr>`:"");
+  const mb=document.getElementById("resMoreBtn"), rest=rows.length-shown.length;
+  mb.hidden=rest<=0; mb.textContent=`もっと見る(残り${rest}レース)`;
 }
 (function(){ if(window.top!==window||/[?&](scan|embed)=1/.test(location.search)) return;
   window.addEventListener("load",()=>setTimeout(()=>{ try{ if(pushCfg()){ resLoad(); resTimer=setInterval(()=>{ if(document.visibilityState==="visible") resLoad(); },60000); } }catch(e){} },800));
@@ -5666,13 +5736,13 @@ calc();
   const ps=[...document.querySelectorAll("section.panel.fold")];
   const key=(p,i)=>p.dataset.fold||("p"+i);
   ps.forEach((p,i)=>{ const h=p.querySelector(":scope>h2"); if(!h) return;
-    const closed=st[key(p,i)]!==1; p.classList.toggle("closed",closed);
+    const closed=p.dataset.open?st[key(p,i)]===0:st[key(p,i)]!==1; p.classList.toggle("closed",closed);
     h.setAttribute("role","button"); h.tabIndex=0; h.setAttribute("aria-expanded",String(!closed));
     const tg=()=>{ const c=!p.classList.contains("closed"); p.classList.toggle("closed",c); st[key(p,i)]=c?0:1; h.setAttribute("aria-expanded",String(!c)); save(); };
     h.addEventListener("click",tg);
     h.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); tg(); } });
   });
-  window.foldAll=function(open){ ps.forEach((p,i)=>{ p.classList.toggle("closed",!open); st[key(p,i)]=open?1:0; const h=p.querySelector(":scope>h2"); if(h) h.setAttribute("aria-expanded",String(!!open)); }); save(); };
+  window.foldAll=function(open){ ps.forEach((p,i)=>{ if(p.dataset.open) return; p.classList.toggle("closed",!open); st[key(p,i)]=open?1:0; const h=p.querySelector(":scope>h2"); if(h) h.setAttribute("aria-expanded",String(!!open)); }); save(); };
   /* 1マーク判定の開閉も覚えておく */
   const m1=document.getElementById("m1Box");
   if(m1&&!scan){ try{ if(localStorage.getItem("kyoteiM1Open")==="1") m1.open=true; }catch(e){}
