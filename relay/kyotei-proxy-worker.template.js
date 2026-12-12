@@ -39,6 +39,7 @@ export default {
     };
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const u = new URL(request.url);
+    if (u.searchParams.has("mk")) return mbox(request, env, u, cors);   // 2026-12-12: Muse 用の鍵(投稿の材料を読む・投稿済みを記録するだけ)
     if (u.searchParams.get("key") !== KEY) return new Response("bad key", { status: 401, headers: cors });
     if (u.searchParams.has("ping")) return new Response("ok " + VERSION, { headers: cors });
     { const a = await api(request, env, u, cors); if (a) return a; }   // ★★のプッシュ通知まわり(通知の宛先の登録・下ごしらえデータの受け取り・状況)
@@ -73,7 +74,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-11c";   // 1枚まとめのデータをデスクに渡す ?rc= (前: 展開データ ?rt=)
+const VER_STAR = "2026-12-12";   // Muse に投稿を任せる「投稿の材料」置き場 ?mbox= / ?mk=
 //   // ◎ 的中率重視を通知に追加
 //   // 外し条件(A1が3人以上・頭の一周3〜4位・1コース差され型)を記録
 //   // 2026-12-09: 1コースの差され型/捲られ型・2コースの差し上手/下手を記録
@@ -550,7 +551,7 @@ async function tick(env) {
 async function api(request, env, u, cors) {
   const KV = env.KV, J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
-  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
+  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
   /* 2026-12-08: パソコンの見張り。?hb=1(POST, パソコン→中継の生存の合図と状態)、?pc=1(デスク→今の状態)、?cmd=restart(デスク→立ち上げ直しの指示)、?cmd=get(パソコン→指示の受け取り) */
@@ -573,6 +574,7 @@ async function api(request, env, u, cors) {
   if (q.has("rt")) { const now = jst(), all = (await KV.get(`d:${now.ymd}:rt`, "json")) || {}, tbs = String(q.get("tb") || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 12);
     return J({ ymd: now.ymd, racers: Object.fromEntries(tbs.map(t => [t, all[t] || null])) }); }
   /* 2026-12-11c: 1枚まとめ(デスク)。?rc=1&v=場&r=R → 今日の下ごしらえデータ(part=rc)から、そのレースの選手・モーターの集計 */
+  if (q.has("mbox")) return mboxAdmin(request, KV, q, J);
   if (q.has("rc")) { const now = jst(), all = (await KV.get(`d:${now.ymd}:rc`, "json")) || {}; return J({ ymd: now.ymd, race: all[`${+q.get("v")}-${+q.get("r")}`] || null }); }
   if (q.has("pushtest")) return J(await sendPush(KV, "通知のテスト", "これが届けば、プッシュ通知は大丈夫です", "test"));
   if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|rt|rc|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
@@ -587,4 +589,115 @@ async function api(request, env, u, cors) {
     const st = (await KV.get(`st:${ymd}`, "json")) || { picks: [] }, R = (await KV.get(`res:${ymd}`, "json")) || {};
     return J({ ymd, now: now.hm, ...joinResults(st, R) }); }
   return null;
+}
+
+/* ===== 2026-12-12: Muse に投稿を任せるための「投稿の材料」置き場(mbox) =====
+   パソコン(管理の鍵 key):  ?key=..&mbox=put (POST 1件) / ?key=..&mbox=newkey (Muse用の鍵を作り直す) / ?key=..&mbox=status
+   Muse(Muse用の鍵 mk):     ?mk=..&mbox=page (やることの一覧・ブラウザ用) / list (JSON) / body&id= / img&id= / done&id=&url= / skip&id=&why= / hist */
+const MB_EXP = [["free_", 8], ["day_", 15]];          // X の期限(分): 無料予想は締切に間に合わないと意味がない
+function mbPrio(it) { return it.type === "x" ? (String(it.key || "").startsWith("free_") ? 1 : 2) : 0; }
+async function mbLoad(KV) { return (await KV.get("mb:q", "json")) || { seq: 0, items: [], urls: {} }; }
+async function mbSave(KV, Q) {
+  const cut = Date.now() - 3 * 86400e3;
+  for (const it of Q.items) if (it.at < cut && it.st !== "wait") await KV.delete(`mb:b:${it.id}`);
+  Q.items = Q.items.filter(it => it.at >= cut || it.st === "wait").slice(-600);
+  await KV.put("mb:q", JSON.stringify(Q));
+}
+function mbExpire(Q) {
+  const now = Date.now();
+  for (const it of Q.items) if (it.st === "wait" && it.exp && now > it.exp) { it.st = "skip"; it.why = "期限切れ(締切に間に合わない)"; it.done_at = now; }
+}
+function mbFill(s, Q) {   // 本文の {{url:記事のID}} を、公開済みの記事のURLに置き換える。まだなら null
+  let blocked = false;
+  const out = String(s || "").replace(/\{\{url:([^}]+)\}\}/g, (m, id) => { const u = Q.urls[id]; if (u) return u;
+    const src = Q.items.find(t => t.id === id); if (src && src.st === "wait") { blocked = true; return m; } return ""; });
+  return blocked ? null : out;
+}
+async function mbPut(KV, B) {
+  const Q = await mbLoad(KV); mbExpire(Q);
+  const now = Date.now(), id = (B.type === "note_new" && B.id) ? B.id : `m${++Q.seq}`;
+  if (B.target && B.target_url && !Q.urls[B.target]) Q.urls[B.target] = B.target_url;   // 切り替え前に公開した記事の更新
+  if (B.type === "x" && Q.items.some(t => t.type === "x" && t.key === B.key)) return { ok: true, dup: true };
+  const it = { id, type: B.type, key: B.key || "", target: B.target || "", title: B.title || "", price: +B.price || 0, free: !!B.free,
+    at: now, st: "wait", has_img: !!B.img, note: B.note || "" };
+  const ex = MB_EXP.find(([p]) => it.type === "x" && it.key.startsWith(p)); if (ex) it.exp = now + ex[1] * 60e3;
+  if (it.type === "note_edit") {
+    const src = Q.items.find(t => t.id === it.target && t.type === "note_new" && t.st === "wait");
+    if (src) {   // まだ公開前の新しい記事なら、その中身を差し替えるだけ(更新の作業を増やさない)
+      await KV.put(`mb:b:${src.id}`, JSON.stringify({ title: B.title, text: B.text, html: B.html, tags: B.tags || [], paid_marker: B.paid_marker || "" }), { expirationTtl: 4 * 86400 });
+      src.title = B.title || src.title; src.price = it.price; src.free = it.free; await mbSave(KV, Q); return { ok: true, merged: src.id };
+    }
+    for (const t of Q.items) if (t.type === "note_edit" && t.target === it.target && t.st === "wait") { t.st = "skip"; t.why = "新しい更新に置き換え"; t.done_at = now; }
+  }
+  await KV.put(`mb:b:${id}`, JSON.stringify({ title: B.title, text: B.text, html: B.html, tags: B.tags || [], paid_marker: B.paid_marker || "" }), { expirationTtl: 4 * 86400 });
+  if (B.img) await KV.put(`mb:img:${id}`, B.img, { expirationTtl: 4 * 86400 });
+  Q.items.push(it); await mbSave(KV, Q); return { ok: true, id };
+}
+function mbView(Q, it) {
+  const v = { id: it.id, type: it.type, title: it.title, price: it.price, free: it.free, at: it.at, exp: it.exp || null, has_img: it.has_img, note: it.note, st: it.st };
+  if (it.type === "note_edit") { v.target_url = Q.urls[it.target] || null; if (!v.target_url) v.blocked = "更新する記事がまだ公開されていません"; }
+  return v;
+}
+async function mbox(request, env, u, cors) {
+  const KV = env.KV, q = u.searchParams, mk = await KV.get("mb:key");
+  const H = (s, st = 200) => new Response(s, { status: st, headers: { ...cors, "Content-Type": "text/html; charset=utf-8" } });
+  const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
+  if (!mk || q.get("mk") !== mk) return new Response("bad key", { status: 401, headers: cors });
+  const a = q.get("mbox") || "page", Q = await mbLoad(KV); mbExpire(Q);
+  const esc = s => String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const base = `${u.origin}/?mk=${encodeURIComponent(mk)}`;
+  const wait = Q.items.filter(t => t.st === "wait").sort((x, y) => mbPrio(x) - mbPrio(y) || x.at - y.at);
+  if (a === "body") {
+    const it = Q.items.find(t => t.id === q.get("id")); if (!it) return J({ error: "ありません" }, 404);
+    const b = (await KV.get(`mb:b:${it.id}`, "json")) || {}; const text = mbFill(b.text, Q), html = mbFill(b.html, Q);
+    if (text === null) return J({ error: "この投稿に入れる記事のURLが、まだありません(先にその記事を公開してください)" }, 409);
+    if (q.get("as") === "text") return new Response(text, { headers: { ...cors, "Content-Type": "text/plain; charset=utf-8" } });
+    if (q.get("as") === "html") return H(`<!doctype html><meta charset=utf-8><title>${esc(b.title)}</title><h1>${esc(b.title)}</h1>${html || ""}`);
+    return J({ ...mbView(Q, it), text, html, tags: b.tags, paid_marker: b.paid_marker });
+  }
+  if (a === "img") { const s = await KV.get(`mb:img:${q.get("id")}`); if (!s) return new Response("no image", { status: 404, headers: cors });
+    const bin = Uint8Array.from(atob(s), c => c.charCodeAt(0)); return new Response(bin, { headers: { ...cors, "Content-Type": "image/png" } }); }
+  if (a === "done" || a === "skip") {
+    const it = Q.items.find(t => t.id === q.get("id")); if (!it) return H("その番号の投稿はありません", 404);
+    it.st = a; it.done_at = Date.now();
+    if (a === "done") { const url = (q.get("url") || "").trim(); if (url) { it.url = url; Q.urls[it.id] = url; if (it.type === "note_edit" && it.target) Q.urls[it.target] = Q.urls[it.target] || url; } }
+    else it.why = q.get("why") || "";
+    await mbSave(KV, Q);
+    return q.get("json") ? J({ ok: true }) : H(`<meta charset=utf-8><p>記録しました(${esc(it.id)}: ${a === "done" ? "投稿済み" : "見送り"})。<a href="${base}&mbox=page">一覧に戻る</a></p>`);
+  }
+  if (a === "list") return J({ now: Date.now(), wait: wait.map(t => mbView(Q, t)) });
+  if (a === "hist") return J(Q.items.filter(t => t.st !== "wait").slice(-60).reverse().map(t => ({ ...mbView(Q, t), url: t.url || "", why: t.why || "", done_at: t.done_at })));
+  /* page: Muse がブラウザで開く「やることの一覧」 */
+  const jt = ms => new Date(ms + 9 * 3600e3).toISOString().slice(11, 16);
+  const cards = await Promise.all(wait.map(async t => {
+    const v = mbView(Q, t), b = (await KV.get(`mb:b:${t.id}`, "json")) || {}, text = mbFill(b.text, Q);
+    const kind = { x: "X にポスト", note_new: "note に新しい記事を公開", note_edit: "note の記事を更新" }[t.type];
+    const left = t.exp ? Math.round((t.exp - Date.now()) / 60000) : null;
+    const how = t.type === "x"
+      ? `<ol><li>X の投稿画面を開く</li><li>下の「本文」をそのまま貼り付ける${t.has_img ? "(画像も添付)" : ""}</li><li>ポストしたら、そのポストのURLを付けて「投稿した」を開く</li></ol>`
+      : t.type === "note_new"
+      ? `<ol><li>note で新しい記事を作る</li><li>タイトル・本文・ハッシュタグを入れる${t.has_img ? "(見出し画像を設定)" : ""}</li><li>${t.free || !t.price ? "無料で公開" : `有料 ${t.price}円 で公開(有料ラインは本文の「${esc(b.paid_marker || "")}」の位置。その行は消す)`}</li><li>公開した記事のURLを付けて「投稿した」を開く</li></ol>`
+      : `<ol><li>記事 <a href="${esc(v.target_url || "")}">${esc(v.target_url || "(まだ公開されていない)")}</a> の編集画面を開く</li><li>タイトルと本文を、下の内容に<b>まるごと置き換える</b></li><li>${t.free ? "無料に変更して" : t.price ? `有料 ${t.price}円 のまま(有料ラインは「${esc(b.paid_marker || "")}」の位置)` : ""}更新する</li><li>「投稿した」を開く(URLは同じでよい)</li></ol>`;
+    return `<section class="it${v.blocked || text === null ? " bl" : ""}"><h2>${esc(t.id)}　${kind}${left != null ? `　<span class="ex">あと${left}分で期限切れ</span>` : ""}</h2>
+<p class="m">作成 ${jt(t.at)}${t.title ? "　タイトル: <b>" + esc(t.title) + "</b>" : ""}${t.price && !t.free ? "　価格: " + t.price + "円" : ""}${t.note ? "　" + esc(t.note) : ""}</p>
+${v.blocked || text === null ? `<p class="w">待ち: ${esc(v.blocked || "本文に入れる記事のURLがまだない(先にその記事を公開)")}</p>` : how}
+${t.has_img ? `<p>画像: <a href="${base}&mbox=img&id=${encodeURIComponent(t.id)}">${base.replace(/mk=[^&]+/, "mk=…")}&mbox=img&id=${encodeURIComponent(t.id)}</a></p>` : ""}
+${text !== null ? `<p>本文(そのまま): <a href="${base}&mbox=body&as=text&id=${encodeURIComponent(t.id)}">テキストで開く</a>${t.type !== "x" ? ` / <a href="${base}&mbox=body&as=html&id=${encodeURIComponent(t.id)}">書式つきで開く</a>` : ""}</p><pre>${esc(text).slice(0, 4000)}</pre>` : ""}
+${b.tags && b.tags.length ? `<p>ハッシュタグ: ${b.tags.map(esc).join(" ")}</p>` : ""}
+<p class="act"><a href="${base}&mbox=done&id=${encodeURIComponent(t.id)}&url=">投稿した(URLを最後に付けて開く)</a>　<a href="${base}&mbox=skip&id=${encodeURIComponent(t.id)}&why=">見送った(理由を最後に付けて開く)</a></p></section>`;
+  }));
+  return H(`<!doctype html><html lang=ja><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>投稿の材料(${wait.length}件)</title>
+<style>body{font-family:sans-serif;max-width:860px;margin:12px auto;padding:0 12px;color:#222}.it{border:1px solid #ccc;border-radius:8px;padding:8px 12px;margin:12px 0}.bl{opacity:.6}
+h2{font-size:16px;margin:4px 0}.ex{color:#c00}.m{color:#666;font-size:13px}.w{color:#a60}pre{white-space:pre-wrap;background:#f6f6f6;padding:8px;font-size:13px;max-height:320px;overflow:auto}.act a{margin-right:16px}</style>
+<h1 style="font-size:20px">投稿の材料 — 待ち ${wait.length}件(${jt(Date.now())} 時点)</h1>
+<p>上から順に投稿してください。1件終わるごとに「投稿した」(URL付き)か「見送った」を開いて記録します。期限切れの X の投稿は自動で見送りになります。</p>
+${cards.join("") || "<p>いまは何もありません。数分後にもう一度開いてください。</p>"}</html>`);
+}
+async function mboxAdmin(request, KV, q, J) {
+  const a = q.get("mbox");
+  if (a === "put") return J(await mbPut(KV, await request.json()));
+  if (a === "newkey") { const k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, "0")).join(""); await KV.put("mb:key", k); return J({ ok: true, mk: k }); }
+  if (a === "status") { const Q = await mbLoad(KV); mbExpire(Q); const by = st => Q.items.filter(t => t.st === st).length;
+    return J({ wait: by("wait"), done: by("done"), skip: by("skip"), urls: Q.urls, recent: Q.items.slice(-40).reverse().map(t => ({ id: t.id, type: t.type, key: t.key, title: t.title, st: t.st, at: t.at, done_at: t.done_at || null, url: t.url || "", why: t.why || "" })) }); }
+  return J({ error: "mbox の指定が違います" }, 400);
 }
