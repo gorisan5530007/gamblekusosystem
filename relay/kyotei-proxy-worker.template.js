@@ -696,6 +696,7 @@ ${cards.join("") || "<p>いまは何もありません。数分後にもう一�
 async function mboxAdmin(request, KV, q, J) {
   const a = q.get("mbox");
   if (a === "put") return J(await mbPut(KV, await request.json()));
+  if (a === "getkey") { let k = await KV.get("mb:key"); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, "0")).join(""); await KV.put("mb:key", k); } return J({ ok: true, mk: k }); }
   if (a === "newkey") { const k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, "0")).join(""); await KV.put("mb:key", k); return J({ ok: true, mk: k }); }
   if (a === "status") { const Q = await mbLoad(KV); mbExpire(Q); const by = st => Q.items.filter(t => t.st === st).length;
     return J({ wait: by("wait"), done: by("done"), skip: by("skip"), urls: Q.urls, recent: Q.items.slice(-40).reverse().map(t => ({ id: t.id, type: t.type, key: t.key, title: t.title, st: t.st, at: t.at, done_at: t.done_at || null, url: t.url || "", why: t.why || "" })) }); }

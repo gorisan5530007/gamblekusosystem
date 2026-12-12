@@ -400,6 +400,13 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
       <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button type="button" onclick="pcRestart()">★★お知らせを立ち上げ直す</button><button type="button" class="sub" onclick="pcLoad()">状態を見る</button></div>
       <div class="hint">パソコンの見張りが10分おきに合図を送っています。30分来ないとスマホに通知が届きます。ボタンを押すと、パソコンが次の見張りのとき(10分以内)に自動投稿の Chrome を閉じて★★お知らせを立ち上げ直します。</div>
     </div>
+    <details id="museBox" class="sub" style="margin-top:10px" ontoggle="if(this.open) museLoad()"><summary>Muse(投稿の代行)</summary>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button type="button" onclick="museLoad()">状況を見る</button><button type="button" class="sub" onclick="museUrl()">Muse に渡すURLを表示</button></div>
+      <div id="museUrlBox" hidden style="margin-top:6px"><input id="museUrl" readonly style="width:100%;font-size:12px" onclick="this.select()"><button type="button" style="margin-top:4px" onclick="museCopy()">コピー</button>
+        <div class="hint">この URL を Muse に渡して、「数分おきに開いて、上から順に投稿し、終わったら『投稿した』にURLを付けて開いて」と頼みます。人には見せないでください(読むことと投稿済みの記録しかできない鍵です)。</div></div>
+      <div id="museSt" style="font-size:12.5px;margin-top:6px"></div>
+      <div class="hint">パソコンは note_config.json の "post_via": "muse" のとき、note・X に直接投稿せず、ここに材料を置きます。X の無料予想は8分、「記事を更新」のポストは15分で期限切れ(自動で見送り)。</div>
+    </details>
     <div class="hint">締切10分前に判定して(直前情報やオリ展がまだなら締切3分前まで試し直し)、選んだものが出たレースをこの端末に通知します。note の記事と同じタイミングです。★★=期待値0.9以上・5〜20倍・強さ指数も一致、★=強さ指数の一致なし、基本の買い目=割安度1.2以上・50倍以下(デスクの買い目。1日に40レースほど出ます)。選び方を変えたら「選んだものを保存」を押してください。判定は中継(Cloudflare)の上で動くので、このページを閉じていても届きます。毎朝、パソコンから今日のレースのデータが送られている必要があります。iPhone は、共有ボタンから「ホーム画面に追加」して、そのアイコンから開いたときだけ受け取れます。</div>
   </details>
 </section>
@@ -3868,6 +3875,24 @@ function pickTimeline(v,r){
 }
 /* 2026-12-02: プッシュ通知を押したら、そのレースを開いて自動取得・判定する。
    デスクを新しく開いたとき(?race=場-R)と、もう開いているデスクに通知の受け口(sw.js)から合図が来たときの両方 */
+/* 2026-12-12: Muse(投稿の代行)。中継の ?mbox=status / getkey */
+async function museLoad(){
+  const el=document.getElementById("museSt"), b=pcBase(); if(!b){ el.textContent="自動取得の設定で中継の鍵を入れると表示されます"; return; }
+  el.textContent="読み込み中…";
+  let j; try{ j=await (await fetch(b+"&mbox=status&t="+Date.now(),{cache:"no-store"})).json(); }catch(e){ el.textContent="読み込めませんでした"; return; }
+  if(j.error){ el.textContent=j.error; return; }
+  const tm=ms=>ms?new Date(ms).toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit"}):"";
+  const TY={x:"X",note_new:"note 新規",note_edit:"note 更新"}, ST={wait:"待ち",done:"投稿済み",skip:"見送り"};
+  el.innerHTML=`<style>#museSt td{white-space:normal!important;padding:4px 3px;vertical-align:top}</style><div>待ち <b>${j.wait}</b>件・投稿済み ${j.done}件・見送り ${j.skip}件</div>`+
+    `<table style="width:100%;font-size:12px;margin-top:4px;table-layout:fixed;word-break:break-all"><colgroup><col style="width:3.2em"><col style="width:4.6em"><col><col style="width:5.6em"></colgroup>${(j.recent||[]).slice(0,25).map(t=>`<tr><td>${tm(t.at)}</td><td>${TY[t.type]||t.type}</td><td>${pcEsc(t.title||t.key||t.id)}</td><td style="color:${t.st==="done"?"#4CC97E":t.st==="skip"?"#F07B6E":"inherit"}">${ST[t.st]||t.st}${t.st!=="wait"?" "+tm(t.done_at):""}${t.url?` <a href="${pcEsc(t.url)}" target="_blank" rel="noopener">開く</a>`:""}${t.why?`<br><small>${pcEsc(t.why)}</small>`:""}</td></tr>`).join("")}</table>`;
+}
+async function museUrl(){
+  const b=pcBase(); if(!b) return;
+  try{ const j=await (await fetch(b+"&mbox=getkey&t="+Date.now(),{method:"POST",body:"{}"})).json();
+    const base=b.split("?")[0].replace(/\/$/,""); document.getElementById("museUrl").value=`${base}/?mk=${j.mk}&mbox=page`; document.getElementById("museUrlBox").hidden=false; }
+  catch(e){ alert("取得できませんでした"); }
+}
+function museCopy(){ const i=document.getElementById("museUrl"); i.select(); try{ navigator.clipboard.writeText(i.value); }catch(e){ document.execCommand("copy"); } }
 /* 2026-12-08: 自動投稿のパソコンの見張り(状態の表示と、立ち上げ直しの指示) */
 function pcEsc(t){ return String(t).replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"})[c]); }
 
