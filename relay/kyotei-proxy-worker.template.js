@@ -39,7 +39,7 @@ export default {
     };
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const u = new URL(request.url);
-    if (u.searchParams.has("mk")) return mbox(request, env, u, cors);   // 2026-12-12: Muse 用の鍵(投稿の材料を読む・投稿済みを記録するだけ)
+    if (u.searchParams.has("mk")) { try { return await mbox(request, env, u, cors); } catch (e) { return new Response("error: " + String(e && e.stack || e).slice(0, 400), { status: 500, headers: cors }); } }   // 2026-12-12: Muse 用の鍵(投稿の材料を読む・投稿済みを記録するだけ)
     if (u.searchParams.get("key") !== KEY) return new Response("bad key", { status: 401, headers: cors });
     if (u.searchParams.has("ping")) return new Response("ok " + VERSION, { headers: cors });
     { const a = await api(request, env, u, cors); if (a) return a; }   // ★★のプッシュ通知まわり(通知の宛先の登録・下ごしらえデータの受け取り・状況)
@@ -574,7 +574,7 @@ async function api(request, env, u, cors) {
   if (q.has("rt")) { const now = jst(), all = (await KV.get(`d:${now.ymd}:rt`, "json")) || {}, tbs = String(q.get("tb") || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 12);
     return J({ ymd: now.ymd, racers: Object.fromEntries(tbs.map(t => [t, all[t] || null])) }); }
   /* 2026-12-11c: 1枚まとめ(デスク)。?rc=1&v=場&r=R → 今日の下ごしらえデータ(part=rc)から、そのレースの選手・モーターの集計 */
-  if (q.has("mbox")) return mboxAdmin(request, KV, q, J);
+  if (q.has("mbox")) { try { return await mboxAdmin(request, KV, q, J); } catch (e) { return J({ error: "mbox: " + String(e && e.stack || e).slice(0, 400) }, 500); } }
   if (q.has("rc")) { const now = jst(), all = (await KV.get(`d:${now.ymd}:rc`, "json")) || {}; return J({ ymd: now.ymd, race: all[`${+q.get("v")}-${+q.get("r")}`] || null }); }
   if (q.has("pushtest")) return J(await sendPush(KV, "通知のテスト", "これが届けば、プッシュ通知は大丈夫です", "test"));
   if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|rt|rc|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
