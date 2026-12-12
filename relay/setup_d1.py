@@ -28,7 +28,10 @@ st = call("GET", f"/accounts/{ACC}/workers/scripts/{NAME}/settings")["result"]
 binds = st.get("bindings") or []
 print("今の結びつき:", [(b.get("type"), b.get("name")) for b in binds])
 if any(b.get("type") == "d1" and b.get("name") == "DB" for b in binds):
-    print("D1 はもう結びついています"); sys.exit(0)
+    print("D1 はもう結びついています")
+    r = call("POST", f"/accounts/{ACC}/d1/database/{dbid}/query", json.dumps({"sql": "SELECT count(*) AS n, group_concat(substr(k,1,24), ' ') AS ks FROM (SELECT k FROM kv ORDER BY k LIMIT 40)"}).encode())
+    print("D1 の中身(キーの名前だけ):", json.dumps((r.get("result") or [{}])[0].get("results"), ensure_ascii=False)[:900])
+    sys.exit(0)
 keep = []
 for b in binds:
     if b.get("type") in ("secret_text", "secret_key"): keep.append({"type": "inherit", "name": b["name"]})
