@@ -74,7 +74,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-12";   // Muse に投稿を任せる「投稿の材料」置き場 ?mbox= / ?mk=
+const VER_STAR = "2026-12-12b";   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
 //   // ◎ 的中率重視を通知に追加
 //   // 外し条件(A1が3人以上・頭の一周3〜4位・1コース差され型)を記録
 //   // 2026-12-09: 1コースの差され型/捲られ型・2コースの差し上手/下手を記録
@@ -481,8 +481,34 @@ function joinResults(st, R) {
 }
 /* ── 1分ごとの仕事 ── */
 let G = { ymd: "", idx: null, ven: {}, tries: {}, last: {}, lastRes: {} };   // 同じ起動の間だけ覚えておくもの(消えても、取り直すだけ)
+/* 2026-12-12: 保存先。D1(DB)が結びついていればそちら(無料で1日10万行まで書ける)、無ければ今までの KV(1日1000回まで)。
+   使い方は KV と同じ(get(k) / get(k,"json") / put(k,v,{expirationTtl}) / delete(k))。D1 に無いものは KV から読んで写す(通知の鍵・宛先を引き継ぐため) */
+let _D1READY = false;
+function store(env) {
+  if (!env.DB) return env.KV;
+  const db = env.DB, kv = env.KV;
+  const ready = async () => { if (!_D1READY) { await db.prepare("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT, exp INTEGER)").run(); _D1READY = true; } };
+  const put = async (k, v, o) => { await ready(); const exp = o && o.expirationTtl ? Math.floor(Date.now() / 1000) + o.expirationTtl : null;
+    await db.prepare("INSERT INTO kv (k, v, exp) VALUES (?1, ?2, ?3) ON CONFLICT(k) DO UPDATE SET v = excluded.v, exp = excluded.exp").bind(k, String(v), exp).run(); };
+  return {
+    async get(k, t) {
+      await ready();
+      const r = await db.prepare("SELECT v, exp FROM kv WHERE k = ?1").bind(k).first();
+      let v = null;
+      if (r) { if (r.exp && r.exp < Date.now() / 1000) return null; v = r.v; }
+      else if (kv) { try { v = await kv.get(k); } catch (e) { v = null; } if (v != null) { try { await put(k, v); } catch (e) {} } }
+      if (v == null) return null;
+      if (t === "json") { try { return JSON.parse(v); } catch (e) { return null; } }
+      return v;
+    },
+    put,
+    async delete(k) { await ready(); await db.prepare("DELETE FROM kv WHERE k = ?1").bind(k).run(); },
+    async sweep() { await ready(); await db.prepare("DELETE FROM kv WHERE exp IS NOT NULL AND exp < ?1").bind(Math.floor(Date.now() / 1000)).run(); },
+  };
+}
 async function tick(env) {
-  const KV = env.KV; if (!KV) return "KVが結びついていません";
+  const KV = store(env); if (!KV) return "KVが結びついていません";
+  if (KV.sweep && new Date().getUTCMinutes() === 7) { try { await KV.sweep(); } catch (e) {} }   // 期限切れを1時間に1回片付ける
   const now = jst();
   try { await pcWatch(KV, now); } catch (e) {}
   if (G.ymd !== now.ymd || !G.idx) { G = { ymd: now.ymd, idx: await KV.get(`d:${now.ymd}:idx`, "json"), ven: {}, tries: {}, last: {}, lastRes: {}, w20: null }; }
@@ -549,7 +575,7 @@ async function tick(env) {
 
 /* ── サイト・パソコンからの呼び出し(鍵の確認は呼び出し元で済んでいる) ── */
 async function api(request, env, u, cors) {
-  const KV = env.KV, J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
+  const KV = store(env), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
   if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
@@ -639,7 +665,7 @@ function mbView(Q, it) {
   return v;
 }
 async function mbox(request, env, u, cors) {
-  const KV = env.KV, q = u.searchParams, mk = await KV.get("mb:key");
+  const KV = store(env), q = u.searchParams, mk = await KV.get("mb:key");
   const H = (s, st = 200) => new Response(s, { status: st, headers: { ...cors, "Content-Type": "text/html; charset=utf-8" } });
   const J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   if (!mk || q.get("mk") !== mk) return new Response("bad key", { status: 401, headers: cors });
