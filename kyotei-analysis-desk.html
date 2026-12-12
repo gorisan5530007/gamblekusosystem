@@ -290,6 +290,8 @@ table.rlist .cb.h{color:#4CC97E;font-weight:700}
 table.rlist .cb.x{opacity:.55}
 table.rlist td.r{white-space:nowrap;text-align:right}
 table.rlist tr.hit td{background:rgba(76,201,126,.10)}
+.rlist button.buy{display:block;margin-top:3px;font-size:10px!important;padding:0 6px!important;line-height:17px;min-height:0;height:19px;border-radius:999px;border:1px solid var(--line);color:var(--faint);background:transparent;cursor:pointer}
+.rlist button.buy.on{border-color:#F2C14E;color:#F2C14E;font-weight:700}
 .rmore{width:100%;margin-top:6px;font-size:13px}
 .panel.fold[data-open]>h2:first-child{font-size:17px;color:var(--text)}
 </style>
@@ -4154,6 +4156,10 @@ let resShow=12, resMode="all";
 (function(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiResOn")||"null"); if(o) Object.entries(RES_IDS).forEach(([c,id])=>{ const e=document.getElementById(id); if(e&&c in o) e.checked=!!o[c]; }); }catch(e){} })();
 function resSaveOn(){ try{ const o={}; Object.entries(RES_IDS).forEach(([c,id])=>{ o[c]=document.getElementById(id).checked; }); localStorage.setItem("kyoteiResOn",JSON.stringify(o)); }catch(e){} resShow=12; }
 function resFilt(m){ resMode=m; resShow=12; [["all","resFAll"],["hit","resFHit"],["wait","resFWait"]].forEach(([k,id])=>document.getElementById(id).setAttribute("aria-pressed",String(k===m))); resRender(); }
+function resBkey(){ const n=new Date(); return `${n.getFullYear()}${String(n.getMonth()+1).padStart(2,"0")}${String(n.getDate()).padStart(2,"0")}`; }
+function resBought(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiBought")||"{}"); return o[resBkey()]||{}; }catch(e){ return {}; } }
+function resBuy(k,btn){ try{ const o=JSON.parse(localStorage.getItem("kyoteiBought")||"{}"), d=resBkey(); o[d]=o[d]||{}; if(o[d][k]) delete o[d][k]; else o[d][k]=1;
+    Object.keys(o).sort().slice(0,-30).forEach(x=>delete o[x]); localStorage.setItem("kyoteiBought",JSON.stringify(o)); }catch(e){} resRender(); }
 function resRender(){
   if(!RES) return;
   const on={}; Object.entries(RES_IDS).forEach(([c,id])=>{ on[c]=document.getElementById(id).checked; });
@@ -4166,6 +4172,10 @@ function resRender(){
   const tot=S.reduce((a,[,X])=>({n:a.n+X.n,hit:a.hit+X.hit,inv:a.inv+X.inv,ret:a.ret+X.ret,wait:a.wait+(X.wait||0)}),{n:0,hit:0,inv:0,ret:0,wait:0});
   const tr=(name,X,cls)=>{ const pl=X.ret-X.inv; return `<tr${cls?` class="${cls}"`:""}><td>${name}</td><td>${X.n}${X.wait?`<small style="color:var(--faint)"> 待${X.wait}</small>`:""}</td><td>${X.hit}</td><td class="pl ${pl>=0?"pos":"neg"}">${X.inv?yen(pl):"—"}</td><td>${pct(X.ret,X.inv)}</td></tr>`; };
   document.getElementById("resSum").innerHTML=S.length?`<table class="rsum"><tr><th>区分</th><th>点</th><th>的中</th><th>収支(円)</th><th>回収率</th></tr>${S.map(([c,X])=>tr(esc(cn(c)),X)).join("")}${S.length>1?tr("合計",tot,"tot"):""}</table>`:`<div class="hint">まだ通知した目はありません</div>`;
+  /* 2026-12-12: 実際に買った分(「買った」を押したレース・区分の目を1点100円で) */
+  { const BB=resBought(), Gb=new Map(); (RES.rows||[]).forEach(x=>{ const k=x.dl+"|"+x.v+"|"+x.r+"|"+x.cat; if(BB[k]){ (Gb.get(k)||Gb.set(k,[]).get(k)).push(x); } });
+    let n=0,hit=0,inv=0,ret=0,wait=0; Gb.forEach(L=>L.forEach(x=>{ if(x.res==="的中"||x.res==="はずれ"){ n++; inv+=100; if(x.res==="的中"){ hit++; ret+=(+x.pay||0); } } else wait++; }));
+    if(Gb.size){ const pl=ret-inv; document.getElementById("resSum").insertAdjacentHTML("beforeend",`<div style="margin:4px 0 2px;font-size:13px;padding:6px 8px;border:1px solid #F2C14E55;border-radius:8px"><b style="color:#F2C14E">実際に買った分</b> ${Gb.size}レース・${n}点${wait?`(待ち${wait})`:""} 的中${hit} <b class="${pl>=0?"pos":"neg"}">${inv?yen(pl)+"円":"—"}</b> ${pct(ret,inv)}</div>`); } }
   /* 型ごと・外し版(折りたたみ) */
   const TY=["差され型","ふつう","捲られ型"];
   const bt=Object.entries(RES.byType||{}).filter(([c])=>on[c]).map(([c,B])=>{ const t=TY.filter(k=>B[k]&&B[k].n); return t.length?`<tr><td>${esc(cn(c))}</td>${TY.map(k=>B[k]&&B[k].n?`<td>${B[k].n}点・${B[k].hit}的中<br><b>${pct(B[k].ret,B[k].inv)}</b></td>`:"<td>—</td>").join("")}</tr>`:""; }).join("");
@@ -4185,7 +4195,7 @@ function resRender(){
     const t=String(g.ty||"").split("|"), mk=[]; if(t[0]==="差され型") mk.push("1差"); else if(t[0]==="捲られ型") mk.push("1捲"); if(t[1]==="差し上手") mk.push("2差◯"); else if(t[1]==="差し下手") mk.push("2差✕");
     const cb=g.L.map(x=>`<span class="cb${x.res==="的中"?" h":x.res==="はずれ"?" x":""}"${x.ng?` title="外し:${esc(x.ng)}"`:""}>${esc(x.c)}<small>${x.o?(+x.o).toFixed(1):""}</small>${x.ng?`<sup>外</sup>`:""}</span>`).join("");
     const r=g.st==="hit"?`<b class="pos">的中<br>${g.pay.toLocaleString()}円</b>`:g.st==="wait"?`<span style="color:var(--faint)">待ち</span>`:`<span style="color:var(--faint)">${esc(g.win)}</span>`;
-    return `<tr${g.st==="hit"?' class="hit"':""}><td class="t">${esc(g.dl)}<small><a href="#" style="color:inherit" onclick="pickTimeline(${+g.v},${+g.r});return false">${esc(g.ven)}${+g.r}R</a></small><span class="kc">${esc(cn(g.cat))}</span>${mk.length?`<small>${mk.join(" ")}</small>`:""}</td><td class="c">${cb}</td><td class="r">${r}</td></tr>`; }).join("")||(nAll?`<tr><td class="hint">該当なし</td></tr>`:"");
+    return `<tr${g.st==="hit"?' class="hit"':""}><td class="t">${esc(g.dl)}<small><a href="#" style="color:inherit" onclick="pickTimeline(${+g.v},${+g.r});return false">${esc(g.ven)}${+g.r}R</a></small><span class="kc">${esc(cn(g.cat))}</span><button type="button" class="buy${resBought()[g.dl+"|"+g.v+"|"+g.r+"|"+g.cat]?" on":""}" onclick="resBuy('${esc(g.dl+"|"+g.v+"|"+g.r+"|"+g.cat)}',this)">${resBought()[g.dl+"|"+g.v+"|"+g.r+"|"+g.cat]?"買った✓":"買った?"}</button>${mk.length?`<small>${mk.join(" ")}</small>`:""}</td><td class="c">${cb}</td><td class="r">${r}</td></tr>`; }).join("")||(nAll?`<tr><td class="hint">該当なし</td></tr>`:"");
   const mb=document.getElementById("resMoreBtn"), rest=rows.length-shown.length;
   mb.hidden=rest<=0; mb.textContent=`もっと見る(残り${rest}レース)`;
 }
