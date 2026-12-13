@@ -712,7 +712,7 @@ async function mbox(request, env, u, cors) {
     const kind = { x: "X にポスト", note_new: "note に新しい記事を公開", note_edit: "note の記事を更新" }[t.type];
     const left = t.exp ? Math.round((t.exp - Date.now()) / 60000) : null;
     const how = t.type === "x"
-      ? `<ol><li>X の投稿画面を開く</li><li>下の「本文」をそのまま貼り付ける${t.has_img ? "(画像も添付)" : ""}</li><li>ポストしたら、そのポストのURLを付けて「投稿した」を開く</li></ol>`
+      ? `<ol><li>X の投稿画面を開く</li><li>下の「本文」をそのまま貼り付ける${t.has_img ? "(画像も添付)" : ""}。<b>本文の中のURL(https://…)も必ず含める</b>(note へのリンクがないと意味がないため。削ったり、別の場所に移したりしない)</li><li>ポストしたら、そのポストのURLを付けて「投稿した」を開く</li></ol>`
       : t.type === "note_new"
       ? `<ol><li>note で新しい記事を作る</li><li>タイトル・本文・ハッシュタグを入れる${t.has_img ? "(見出し画像を設定)" : ""}</li><li>${t.free || !t.price ? "無料で公開" : `有料 ${t.price}円 で公開(有料ラインは本文の「${esc(b.paid_marker || "")}」の位置。その行は消す)`}</li><li>公開した記事のURLを付けて「投稿した」を開く</li></ol>`
       : `<ol><li>記事 <a href="${esc(v.target_url || "")}">${esc(v.target_url || "(まだ公開されていない)")}</a> の編集画面を開く</li><li>タイトルと本文を、下の内容に<b>まるごと置き換える</b></li><li>${t.free ? "無料に変更して" : t.price ? `有料 ${t.price}円 のまま(有料ラインは「${esc(b.paid_marker || "")}」の位置)` : ""}更新する</li><li>「投稿した」を開く(URLは同じでよい)</li></ol>`;
