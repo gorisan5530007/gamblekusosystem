@@ -4202,8 +4202,14 @@ function resRender(){
   /* 集計の表 */
   const S=Object.entries(RES.sum||{}).filter(([c])=>on[c]);
   const tot=S.reduce((a,[,X])=>({n:a.n+X.n,hit:a.hit+X.hit,inv:a.inv+X.inv,ret:a.ret+X.ret,wait:a.wait+(X.wait||0)}),{n:0,hit:0,inv:0,ret:0,wait:0});
-  const tr=(name,X,cls)=>{ const pl=X.ret-X.inv; return `<tr${cls?` class="${cls}"`:""}><td>${name}</td><td>${X.n}${X.wait?`<small style="color:var(--faint)"> 待${X.wait}</small>`:""}</td><td>${X.hit}</td><td class="pl ${pl>=0?"pos":"neg"}">${X.inv?yen(pl):"—"}</td><td>${pct(X.ret,X.inv)}</td></tr>`; };
-  document.getElementById("resSum").innerHTML=S.length?`<table class="rsum"><tr><th>区分</th><th>点</th><th>的中</th><th>収支(円)</th><th>回収率</th></tr>${S.map(([c,X])=>tr(esc(cn(c)),X)).join("")}${S.length>1?tr("合計",tot,"tot"):""}</table>`:`<div class="hint">まだ通知した目はありません</div>`;
+  /* 2026-12-13: レース数と的中率(結果が出たレースのうち、1点でも当たったレースの割合) */
+  const RC={}; (RES.rows||[]).forEach(x=>{ const o=RC[x.cat]||(RC[x.cat]={d:new Set(),h:new Set(),w:new Set()}), k=x.dl+"|"+x.v+"|"+x.r;
+    if(x.res==="的中"||x.res==="はずれ"){ o.d.add(k); if(x.res==="的中") o.h.add(k); } else o.w.add(k); });
+  const rc=c=>{ const o=RC[c]; return o?{r:o.d.size,rh:o.h.size,rw:[...o.w].filter(k=>!o.d.has(k)).length}:{r:0,rh:0,rw:0}; };
+  S.forEach(([c,X])=>Object.assign(X,rc(c)));
+  tot.r=S.reduce((a,[,X])=>a+X.r,0); tot.rh=S.reduce((a,[,X])=>a+X.rh,0); tot.rw=S.reduce((a,[,X])=>a+X.rw,0);
+  const tr=(name,X,cls)=>{ const pl=X.ret-X.inv; return `<tr${cls?` class="${cls}"`:""}><td>${name}</td><td>${X.r}${X.rw?`<small style="color:var(--faint)"> 待${X.rw}</small>`:""}</td><td>${X.rh}</td><td>${X.r?Math.round(X.rh/X.r*100)+"%":"—"}</td><td>${X.n}</td><td class="pl ${pl>=0?"pos":"neg"}">${X.inv?yen(pl):"—"}</td><td>${pct(X.ret,X.inv)}</td></tr>`; };
+  document.getElementById("resSum").innerHTML=S.length?`<table class="rsum"><tr><th>区分</th><th>レース</th><th>的中</th><th>的中率</th><th>点</th><th>収支(円)</th><th>回収率</th></tr>${S.map(([c,X])=>tr(esc(cn(c)),X)).join("")}${S.length>1?tr("合計",tot,"tot"):""}</table><div class="hint" style="margin-top:2px">レース・的中・的中率はレース単位(結果が出たレースのうち当たったレース)。点・収支・回収率は1点100円。合計のレース数は区分ごとの合計(同じレースが2区分なら2)</div>`:`<div class="hint">まだ通知した目はありません</div>`;
   /* 2026-12-12: 実際に買った分(「買った」を押したレース・区分の目を1点100円で) */
   { const BB=resBought(), Gb=new Map(); (RES.rows||[]).forEach(x=>{ const k=x.dl+"|"+x.v+"|"+x.r+"|"+x.cat; if(BB[k]){ (Gb.get(k)||Gb.set(k,[]).get(k)).push(x); } });
     let n=0,hit=0,inv=0,ret=0,wait=0; Gb.forEach(L=>L.forEach(x=>{ if(x.res==="的中"||x.res==="はずれ"){ n++; inv+=100; if(x.res==="的中"){ hit++; ret+=(+x.pay||0); } } else wait++; }));
