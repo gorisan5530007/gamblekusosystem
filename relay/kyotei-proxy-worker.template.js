@@ -595,6 +595,7 @@ async function api(request, env, u, cors) {
   if (q.has("pc")) { const hb = (await KV.get("hb", "json")) || {}; const c = await KV.get("cmd", "json"); return J({ last: hb.t || null, ago: hb.t ? Math.round((Date.now() - hb.t) / 60000) : null, st: hb.st || {}, cmd: c || null }); }
   if (q.has("cmd")) { const c = q.get("cmd");
     if (c === "restart") { await KV.put("cmd", JSON.stringify({ c: "restart", t: Date.now() }), { expirationTtl: 7200 }); return J({ ok: true }); }
+    if (c === "reboot") { await KV.put("cmd", JSON.stringify({ c: "reboot", t: Date.now() }), { expirationTtl: 3600 }); return J({ ok: true }); }   // 2026-12-13: パソコンごと再起動(外から)
     if (c === "done") { await KV.delete("cmd"); return J({ ok: true }); }
     return J({ error: "指定が違います" }, 400); }
   if (q.has("sub")) { const B = await request.json(), s = B.sub; if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return J({ error: "宛先の形が違います" }, 400);

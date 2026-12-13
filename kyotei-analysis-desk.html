@@ -399,7 +399,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
     <div id="pushLog" style="font-size:12px;margin-top:6px;white-space:pre-wrap"></div>
     <div id="pcBox" style="margin-top:10px;padding:8px;border:1px solid rgba(128,128,128,.35);border-radius:8px;font-size:13px">
       <b>自動投稿のパソコン</b> <span id="pcSt">確認中…</span>
-      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button type="button" onclick="pcRestart()">★★お知らせを立ち上げ直す</button><button type="button" class="sub" onclick="pcLoad()">状態を見る</button></div>
+      <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap"><button type="button" onclick="pcRestart()">★★お知らせを立ち上げ直す</button><button type="button" class="sub" onclick="pcReboot()">パソコンを再起動</button><button type="button" class="sub" onclick="pcLoad()">状態を見る</button></div>
       <div class="hint">パソコンの見張りが10分おきに合図を送っています。30分来ないとスマホに通知が届きます。ボタンを押すと、パソコンが次の見張りのとき(10分以内)に自動投稿の Chrome を閉じて★★お知らせを立ち上げ直します。</div>
     </div>
     <details id="museBox" class="sub" style="margin-top:10px" ontoggle="if(this.open) museLoad()"><summary>Muse(投稿の代行)</summary>
@@ -4014,6 +4014,11 @@ async function pcLoad(){
     const st=j.st||{}, ok=j.ago<=25;
     el.innerHTML=`${ok?"🟢":"🔴"} 最後の合図 ${j.ago}分前`+(st.star!=null?` ・★★お知らせ ${st.star?"動いている":"止まっている"}`:"")+(st.noteOk?` ・note 最後の成功 ${pcEsc(st.noteOk)}`:"")+(st.noteBad?" ・⚠️note 失敗続き":"")+(j.cmd?" ・立ち上げ直し待ち":"")+(st.fixed?` ・最後の自動回復 ${pcEsc(st.fixed)}`:"");
   }catch(e){ el.textContent="状態を取れませんでした"; }
+}
+async function pcReboot(){   /* 2026-12-13: 外からパソコンごと再起動(見張りが10分以内に受け取り、1分後に再起動) */
+  if(!confirm("家のパソコンを再起動します。10分以内に始まり、戻るまで数分かかります。よろしいですか？")) return;
+  const b=pcBase(); if(!b){ alert("自動取得の設定で中継の鍵を入れてください"); return; }
+  try{ const j=await (await fetch(b+"&cmd=reboot",{cache:"no-store"})).json(); document.getElementById("pcSt").textContent=j.ok?"再起動の指示を送りました。10分以内に始まります":"送れませんでした"; }catch(e){ document.getElementById("pcSt").textContent="送れませんでした"; }
 }
 async function pcRestart(){
   const b=pcBase(); if(!b){ alert("自動取得の設定で中継の鍵を入れてください"); return; }
