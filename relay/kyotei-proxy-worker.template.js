@@ -74,7 +74,8 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-13a";   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
+const VER_STAR = "2026-12-13b";   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
+//   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
 //   // ◎ 的中率重視を通知に追加
 //   // 外し条件(A1が3人以上・頭の一周3〜4位・1コース差され型)を記録
@@ -556,7 +557,7 @@ async function tick(env) {
       /* 2026-12-09: 1号艇の1コース型・2号艇の2コース型(枠なり前提。パソコンが digest の e.ty で送る) */
       const ty = (() => { const e1 = x.e.find(b => b.lane === 1), e2 = x.e.find(b => b.lane === 2); return `${((e1 && e1.ty) || [])[0] || ""}|${((e2 && e2.ty) || [])[1] || ""}`; })();
       const tl = ty.split("|").map((t, i) => t && t !== "ふつう" ? `${i + 1}コース${t}` : "").filter(Boolean).join("・");
-      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4), ty, t.ng || ""]);
+      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4), ty, t.ng || "", +(t.wr || 0).toFixed(3)]);   // 2026-12-13: 末尾に割安度(パソコンが中継の目で記事を作るため)
       /* 2026-12-01: ★★・★・基本の買い目を区分ごとに。同じ目でも区分ごとに1回だけ送る(★の目が基本にも入るときは両方に出る) */
       const sent = st.sent[k] || [], items = [];
       for (const t of res || []) {
@@ -611,7 +612,7 @@ async function api(request, env, u, cors) {
   if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|rt|rc|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
     const body = await request.text(); JSON.parse(body); await KV.put(`d:${ymd}:${part}`, body, { expirationTtl: 3 * 86400 }); if (G.ymd === ymd) G.idx = null; return J({ ok: true, bytes: body.length }); }
   if (q.has("status")) { const now = jst(), idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, log: [], picks: [] };
-    return J({ ymd: now.ymd, now: now.hm, races: idx ? idx.races.length : 0, asof: idx ? idx.M.asof : null, done: Object.keys(st.done).length, log: st.log.slice(-30), picks: st.picks, subs: ((await KV.get("subs", "json")) || []).length, at: AT, at2: AT2, star: VER_STAR }); }
+    return J({ ymd: now.ymd, now: now.hm, races: idx ? idx.races.length : 0, asof: idx ? idx.M.asof : null, done: Object.keys(st.done).length, dn: Object.keys(st.done).filter(k => st.done[k] === 2), log: st.log.slice(-30), picks: st.picks, subs: ((await KV.get("subs", "json")) || []).length, at: AT, at2: AT2, star: VER_STAR }); }
   if (q.has("run")) { const now = jst(), [v, r] = q.get("run").split("-").map(Number), idx = await KV.get(`d:${now.ymd}:idx`, "json"); if (!idx) return J({ error: "今日の下ごしらえデータがありません" }, 404);
     const x = ((await KV.get(`d:${now.ymd}:${v}`, "json")) || []).find(t => t.r === r); if (!x) return J({ error: "そのレースはありません" }, 404);
     const [s, msg, res] = await runOne(idx.M, x, now.ymd); return J({ s, msg, res }); }   // その場で1レース判定してみる(通知は送らない)
