@@ -5880,5 +5880,6 @@ calc();
     m1.addEventListener("toggle",()=>{ try{ localStorage.setItem("kyoteiM1Open",m1.open?"1":"0"); }catch(e){} }); }
 })();
 </script>
+<script>/*TABREUSE*/document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(!a||e.ctrlKey||e.metaKey||e.shiftKey||e.button!==0)return;var h=a.href,n="";if(/boatrace\.jp\/.*racelist/.test(h))n="kt_racelist";else if(/boatrace\.jp\/.*beforeinfo/.test(h))n="kt_before";else if(/boatrace\.jp\/.*odds/.test(h))n="kt_odds";else if(/boatrace\.jp\/.*raceresult/.test(h))n="kt_result";else if(/kyoteibiyori\.com/.test(h))n="kt_biyori";if(!n)return;e.preventDefault();var w=window.open(h,n);try{if(w){w.opener=null;w.focus();}}catch(_){}},true);</script>
 </body>
 </html>
