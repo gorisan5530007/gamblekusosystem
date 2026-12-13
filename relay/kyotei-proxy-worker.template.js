@@ -74,7 +74,8 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-13b";   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
+const VER_STAR = "2026-12-13c";   // 区分の中をフォーメーション順に
+//   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
 //   // ◎ 的中率重視を通知に追加
@@ -283,7 +284,9 @@ function judge(M, x, odds, boats, ori) {
      (検証 2025/4〜8・オリ展そろう22場: 2,298レース・的中20.3%・回収率88.1%(確定オッズ)。利益の出る買い方ではない) */
   const gachi = []; { let bc = null, bq = 0; for (const c in q) if (q[c] > bq) { bq = q[c]; bc = c; }
     if (bc && bq / Q >= 0.15) { const pr = bq / Q, o = odds[bc]; gachi.push({ c: bc, o, ev: pr * o, pr, rr: pr, wr: pr / (inv[bc] / TI), b: false, hp: hp[bc[0]] || 0, k: "ガチ" }); } }
-  return [out.concat(base, man, hit, gachi), ""];
+  /* 2026-12-13: 買いやすいように、各区分の中をフォーメーション順(1着→2着→3着の番号順)に並べる */
+  const fo = (a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0);
+  return [out.sort(fo).concat(base.sort(fo), man.sort(fo), hit.sort(fo), gachi), ""];
 }
 
 /* ── プッシュ通知(Web Push: 暗号化 RFC 8291 / 送り主の署名 RFC 8292) ── */
