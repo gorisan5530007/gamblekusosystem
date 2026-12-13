@@ -657,6 +657,7 @@ async function mbPut(KV, B) {
   const it = { id, type: B.type, key: B.key || "", target: B.target || "", title: B.title || "", price: +B.price || 0, free: !!B.free,
     at: now, st: "wait", has_img: !!B.img, note: B.note || "" };
   const ex = MB_EXP.find(([p]) => it.type === "x" && it.key.startsWith(p)); if (ex) it.exp = now + ex[1] * 60e3;
+  if (it.type === "x" && +B.until > 0) it.exp = it.exp ? Math.min(it.exp, +B.until) : +B.until;   // 2026-12-13: パソコンが渡す「この時刻までに出す」(締切の1分前)
   if (it.type === "note_edit") {
     const src = Q.items.find(t => t.id === it.target && t.type === "note_new" && t.st === "wait");
     if (src) {   // まだ公開前の新しい記事なら、その中身を差し替えるだけ(更新の作業を増やさない)
