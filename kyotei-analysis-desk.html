@@ -3334,7 +3334,7 @@ function renderEdgeBox(){
   keys.forEach(c=>{ const [a,b,d]=c.split("-").map(n=>+n-1); q[c]=inv[c]/T*g[a]*Math.pow(g[b],L2)*Math.pow(g[d],L3); Q+=q[c]; });
   const triC=keys.map(c=>({c,o:parseFloat(oddsMap[c]),r:(q[c]/Q)/(inv[c]/T)})).filter(x=>x.r>=thR&&x.o<=omax).sort((a,b)=>b.r-a.r);
   const ratio={}; keys.forEach(c=>{ ratio[c]=(q[c]/Q)/(inv[c]/T); });
-  const REC=useOri?keys.map(c=>({c,o:parseFloat(oddsMap[c]),ev:(q[c]/Q)*parseFloat(oddsMap[c])})).filter(x=>x.ev>=REC_EV&&x.o>=REC_OLO&&x.o<REC_OHI).sort((a,b)=>a.o-b.o):[];
+  const REC=useOri?keys.map(c=>({c,o:parseFloat(oddsMap[c]),ev:(q[c]/Q)*parseFloat(oddsMap[c])})).filter(x=>x.ev>=REC_EV&&x.o>=REC_OLO&&x.o<REC_OHI).sort((a,b)=>a.c<b.c?-1:a.c>b.c?1:0):[];   /*FO*/
   /* 強さ指数の3連単確率(進入は入力どおり)。使えないときは ★★ の判定をしない */
   let rateTri=null; try{ const crsNow=[1,2,3,4,5,6].map(i=>parseInt((document.getElementById("crs"+i)||{}).value)||i); const rp=ratingPlain(crsNow);
     if(rp){ rateTri={}; keys.forEach(c=>{ const [a,b,d]=c.split("-").map(n=>+n-1); rateTri[c]=plTri(rp.str,a,b,d); }); } }catch(e){}
@@ -3344,7 +3344,7 @@ function renderEdgeBox(){
   let HIT=null;
   if(useOri){ let cum=0,cov=0; const L=[];
     keys.map(c=>({c,o:parseFloat(oddsMap[c]),p:q[c]/Q})).sort((a,b)=>b.p-a.p).forEach(x=>{ if(cum>=HIT_TOP) return; if(x.p*x.o>=HIT_EV){ L.push(x); cov+=x.p; } cum+=x.p; });
-    HIT={list:L.sort((a,b)=>a.o-b.o),cov,ok:cov>=HIT_COV&&L.length>0}; }
+    HIT={list:L.sort((a,b)=>a.c<b.c?-1:a.c>b.c?1:0),cov,ok:cov>=HIT_COV&&L.length>0}; }
   window.__edge={useOri,REC,HIT,rateOk:!!rateTri,triC:triC.slice(),pm:pm.slice(),pn:pn.slice(),thR,omax,asof:EDGE.asof,ratio};   /* 総合判定でも使う */
   const chip=i=>`<span class="chip" style="width:17px;height:17px;font-size:10px;background:${BC[i-1]};color:${BT[i-1]}">${i}</span>`;
   const why=i=>{ const c=MD.feats.map((f,j)=>[f,MD.b[j]*Z[i][j]]).filter(x=>Math.abs(x[1])>=0.03).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,3);
@@ -3367,7 +3367,7 @@ function renderEdgeBox(){
           +`<div style="color:var(--faint);font-size:11px">検証(23場・14か月): 7,164点・回収率103.7%(90%区間 97〜110%、前半99.6%・後半110.3%)。表を見てから選んだ範囲なので、10/14以降の追跡で確認中。締切直前のオッズで5倍未満・期待値${REC_EV}未満になった目は外す。<br><b>★★</b> = さらに強さ指数(オッズを使わない予想)の確率がオッズの確率の${AGREE_RR}倍以上。検証(2026/4〜10・係数は3月以前で推定): 探索期間4〜7月 955点・136.1%、確認期間8〜10月 511点・116.5%(★だけは106.7%)。</div></div>`
         +hitHtml(HIT)
         +`<div style="margin:6px 0 2px;font-size:12px"><b>基本の買い目(割安度${thR}以上・${omax}倍以下)</b> <span style="color:var(--faint)">★・◎とは別の条件。検証の回収率 約98〜100%</span></div>`
-        +(triC.length?triC.sort((a,b)=>a.o-b.o).map(x=>`<b style="font-size:15px">${star(x.c)}${x.c}</b> <span style="color:var(--faint)">${x.o}倍・割安度${x.r.toFixed(2)}</span>`).join("<br>")+`<br><span style="font-size:12px">各100円で${triC.length}点 = ${triC.length*100}円</span>`:"<b>このレースは買い目なし</b>(見送り)")
+        +(triC.length?triC.slice().sort((a,b)=>a.c<b.c?-1:a.c>b.c?1:0).map(x=>`<b style="font-size:15px">${star(x.c)}${x.c}</b> <span style="color:var(--faint)">${x.o}倍・割安度${x.r.toFixed(2)}</span>`).join("<br>")+`<br><span style="font-size:12px">各100円で${triC.length}点 = ${triC.length*100}円</span>`:"<b>このレースは買い目なし</b>(見送り)")
         +`<div style="color:var(--faint);font-size:12px;margin-top:4px">検証: 23場・約5万レース(2025/9〜2026/10、係数は前半と後半を入れ替えて推定)で、この基準の回収率は約98〜100%(90%区間 およそ94〜105%)。100%を超えるとはまだ確定していません。確定オッズで判定した値なので、締切直前のオッズで割安度が${thR}を下回った目は外してください。</div></div>`
       :`<div>3連単の候補(割安度${thR}以上・${omax}倍以下): <b>${triC.length?triC.slice(0,8).map(x=>`${x.c}(${x.o}倍)`).join(" / "):"なし"}</b>${triC.length>8?` ほか${triC.length-8}点`:""}</div>`
         +`<div style="color:var(--faint);font-size:12px;margin-top:4px">${oriWhy()}そのため、オリ展なしのモデルです(検証では回収率 約90〜98%)。</div>`)
@@ -4715,7 +4715,7 @@ function verdictTopHtml(E){
       +p1Html();
   }
   const REC=E.REC||[], aa=REC.filter(x=>x.agree), st=REC.filter(x=>!x.agree), H=E.HIT, hit=H&&H.ok?H.list:[];
-  const base=E.triC.slice().sort((a,b)=>a.o-b.o);
+  const base=E.triC.slice().sort((a,b)=>a.c<b.c?-1:a.c>b.c?1:0);
   const recSet=new Set(REC.map(x=>x.c)), agSet=new Set(aa.map(x=>x.c));
   let call, cls, sub="締切直前のオッズで条件を下回った目は外してください。";
   if(aa.length){ call="★★ が出ています"; cls="buy"; }
