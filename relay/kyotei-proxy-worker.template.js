@@ -737,6 +737,9 @@ async function mboxAdmin(request, KV, q, J) {
   if (a === "put") return J(await mbPut(KV, await request.json()));
   if (a === "getkey") { let k = await KV.get("mb:key"); if (!k) { k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, "0")).join(""); await KV.put("mb:key", k); } return J({ ok: true, mk: k }); }
   if (a === "newkey") { const k = [...crypto.getRandomValues(new Uint8Array(18))].map(b => b.toString(16).padStart(2, "0")).join(""); await KV.put("mb:key", k); return J({ ok: true, mk: k }); }
+  if (a === "skipwait") { const Q = await mbLoad(KV), now = Date.now(); let n = 0;   // 2026-12-14: パソコンに戻したとき、Museの待ちをまとめて見送りにする(二重投稿を防ぐ)
+    for (const t of Q.items) if (t.st === "wait") { t.st = "skip"; t.why = q.get("why") || "パソコンで投稿するため取り消し"; t.done_at = now; n++; }
+    await mbSave(KV, Q); return J({ ok: true, n }); }
   if (a === "status") { const Q = await mbLoad(KV); mbExpire(Q); const by = st => Q.items.filter(t => t.st === st).length;
     return J({ wait: by("wait"), done: by("done"), skip: by("skip"), urls: Q.urls, recent: Q.items.slice(-40).reverse().map(t => ({ id: t.id, type: t.type, key: t.key, title: t.title, st: t.st, at: t.at, done_at: t.done_at || null, url: t.url || "", why: t.why || "" })) }); }
   return J({ error: "mbox の指定が違います" }, 400);
