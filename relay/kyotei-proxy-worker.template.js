@@ -284,9 +284,13 @@ function judge(M, x, odds, boats, ori) {
      (検証 2025/4〜8・オリ展そろう22場: 2,298レース・的中20.3%・回収率88.1%(確定オッズ)。利益の出る買い方ではない) */
   const gachi = []; { let bc = null, bq = 0; for (const c in q) if (q[c] > bq) { bq = q[c]; bc = c; }
     if (bc && bq / Q >= 0.15) { const pr = bq / Q, o = odds[bc]; gachi.push({ c: bc, o, ev: pr * o, pr, rr: pr, wr: pr / (inv[bc] / TI), b: false, hp: hp[bc[0]] || 0, k: "ガチ" }); } }
+  /* 2026-12-15: 期待値(補正後の確率×オッズが1.0以上・50倍以下の目を全部)。割安度は問わない
+     (検証 2025/4/15〜8/31: 1,121点・的中52・回収率134.4%(確定オッズ)。2026/10/14〜12/13 は370点・102.9%) */
+  const evx = []; for (const c in q) { const pr = q[c] / Q, o = odds[c];
+    if (o > 0 && o <= 50 && pr * o >= 1.0) evx.push({ c, o, ev: pr * o, pr, rr: pr, wr: pr / (inv[c] / TI), b: false, hp: hp[c[0]] || 0, k: "期待値" }); }
   /* 2026-12-13: 買いやすいように、各区分の中をフォーメーション順(1着→2着→3着の番号順)に並べる */
   const fo = (a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0);
-  return [out.sort(fo).concat(base.sort(fo), man.sort(fo), hit.sort(fo), gachi), ""];
+  return [out.sort(fo).concat(base.sort(fo), man.sort(fo), hit.sort(fo), gachi, evx.sort(fo)), ""];
 }
 
 /* ── プッシュ通知(Web Push: 暗号化 RFC 8291 / 送り主の署名 RFC 8292) ── */
@@ -320,8 +324,8 @@ async function vapidJwt(v, aud) {
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(head + "." + body));
   return head + "." + body + "." + b64u(sig);
 }
-const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ"];
-const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : ["★★", "★", "◎", "基本", "ガチ"]);   // 選んでいない端末は万舟狙い以外を受け取る(万舟狙いは1日100レース前後出るため、選んだ端末だけ)
+const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ", "期待値"];
+const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : ["★★", "★", "◎", "基本", "ガチ", "期待値"]);   // 選んでいない端末は万舟狙い以外を受け取る(万舟狙いは1日100レース前後出るため、選んだ端末だけ)
 /* items: [{cat, line}]。端末ごとに選んだ区分の行だけにして送る(1つもなければ送らない)。title は区分の一番上で決める */
 async function sendPushRace(KV, head, items, foot, tag, url) {
   const subs = (await KV.get("subs", "json")) || []; let n = 0, sent = 0; const errs = [];
@@ -407,8 +411,8 @@ async function runOne(M, x, ymd, w20) {
         if (Object.keys(laps).length === 6 && laps[a] !== undefined) { const rk = 1 + Object.values(laps).filter(v => v < laps[a]).length; if (rk >= 3 && rk <= 4) f.push("頭一周3-4位"); }
         if (t1 === "差され型") f.push("1差され");
         t.ng = f.join("/"); } }
-    const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length, nm2 = res.filter(t => t.k === "万舟").length, nh = res.filter(t => t.k === "◎").length, ng2 = res.filter(t => t.k === "ガチ").length;
-    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点)`, res];
+    const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length, nm2 = res.filter(t => t.k === "万舟").length, nh = res.filter(t => t.k === "◎").length, ng2 = res.filter(t => t.k === "ガチ").length, ne2 = res.filter(t => t.k === "期待値").length;
+    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点・期待値${ne2}点)`, res];
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
 }
 
@@ -452,7 +456,7 @@ function joinResults(st, R) {
   const seen = new Set(), rows = [], sum = {}, byType = {}, sumNg = {};
   for (const p of st.picks || []) {
     const [hm, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p, cats = [], ty = p[13] || "", ng = p[14] === undefined ? null : p[14];
-    if (k === "★★" || k === "★" || k === "万舟" || k === "◎" || k === "ガチ") cats.push(k); if (b || k === "基本") cats.push("基本");
+    if (k === "★★" || k === "★" || k === "万舟" || k === "◎" || k === "ガチ" || k === "期待値") cats.push(k); if (b || k === "基本") cats.push("基本");
     for (const cat of cats) {
       const id = `${v}-${r}-${c}-${cat}`; if (seen.has(id)) continue; seen.add(id);
       const x = R[`${v}-${r}`]; let res = "待ち", pay = 0;
@@ -564,9 +568,9 @@ async function tick(env) {
       /* 2026-12-01: ★★・★・基本の買い目を区分ごとに。同じ目でも区分ごとに1回だけ送る(★の目が基本にも入るときは両方に出る) */
       const sent = st.sent[k] || [], items = [];
       for (const t of res || []) {
-        const cats = []; if (t.k === "★★" || t.k === "★" || t.k === "万舟" || t.k === "◎" || t.k === "ガチ") cats.push(t.k); if (t.b) cats.push("基本");
+        const cats = []; if (t.k === "★★" || t.k === "★" || t.k === "万舟" || t.k === "◎" || t.k === "ガチ" || t.k === "期待値") cats.push(t.k); if (t.b) cats.push("基本");
         for (const cat of cats) { const id = cat === "★★" ? t.c : `${cat}:${t.c}`; if (sent.includes(id)) continue; sent.push(id);
-          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${t.o.toFixed(1)}倍・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${t.o.toFixed(1)}倍・乖離${t.wr.toFixed(2)}倍)` : cat === "◎" ? `◎ ${t.c}(${t.o.toFixed(1)}倍・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチ ${t.c}(${t.o.toFixed(1)}倍・確率${(t.pr * 100).toFixed(0)}%)` : `${cat} ${t.c}(${t.o.toFixed(1)}倍・期待値${t.ev.toFixed(2)})` }); }
+          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${t.o.toFixed(1)}倍・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${t.o.toFixed(1)}倍・乖離${t.wr.toFixed(2)}倍)` : cat === "◎" ? `◎ ${t.c}(${t.o.toFixed(1)}倍・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチ ${t.c}(${t.o.toFixed(1)}倍・確率${(t.pr * 100).toFixed(0)}%)` : cat === "期待値" ? `期待値 ${t.c}(${t.o.toFixed(1)}倍・期待値${t.ev.toFixed(2)})` : `${cat} ${t.c}(${t.o.toFixed(1)}倍・期待値${t.ev.toFixed(2)})` }); }
       }
       st.sent[k] = sent;
       if (items.length) notes.push([`${VEN[v]} ${r}R(締切${dlS})${sg ? " 2回目" : ""}${tl ? " 〔" + tl + "〕" : ""}`, items, `${k}-${sg}`]);

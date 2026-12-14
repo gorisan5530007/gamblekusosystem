@@ -332,6 +332,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
     <label class="ck"><input type="checkbox" id="resRb" checked onchange="resSaveOn();resRender()"> 基本</label>
     <label class="ck"><input type="checkbox" id="resRm" checked onchange="resSaveOn();resRender()"> 万舟狙い</label>
     <label class="ck"><input type="checkbox" id="resRg" checked onchange="resSaveOn();resRender()"> ガチ</label>
+    <label class="ck"><input type="checkbox" id="resRx" checked onchange="resSaveOn();resRender()"> 期待値</label>
     <label class="ck"><input type="checkbox" id="resRt" onchange="resSaveOn();resRender()"> 基本→単勝</label>
     <label class="ck"><input type="checkbox" id="resRn" onchange="resSaveOn();resRender()"> 基本→2連単</label>
     <label class="ck"><input type="checkbox" id="resRe" onchange="resSaveOn();resRender()"> 期待値→単勝</label>
@@ -393,6 +394,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
       <label class="ck"><input type="checkbox" id="pushWb" checked> 基本の買い目</label>
       <label class="ck"><input type="checkbox" id="pushWm"> 万舟狙い(1日100レース前後)</label>
       <label class="ck" title="補正後の確率が1位の3連単が15%以上のとき、その1点。過去の検証で回収率88%(利益の出る買い方ではありません)"><input type="checkbox" id="pushWg" checked> ガチ(直前入り・1点・1日20レース前後)</label>
+      <label class="ck" title="補正後の確率×オッズが1.0以上・50倍以下の目を全部(割安度は問わない)。過去の検証(2025/4〜8)で回収率134%、2026/10〜12は103%(どちらも確定オッズ)"><input type="checkbox" id="pushWx" checked> 期待値(1.0以上・50倍以下)</label>
       <button type="button" onclick="pushOn()">選んだものを保存</button>
     </div>
     <div class="hint" id="pushMsg" style="margin-top:6px"></div>
@@ -4159,7 +4161,7 @@ async function pushOn(){
     let sub=await reg.pushManager.getSubscription();
     if(sub){ const cur=sub.options&&sub.options.applicationServerKey?btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""):""; if(cur&&cur!==pub){ await sub.unsubscribe(); sub=null; } }
     if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushB64(pub)});
-    const want=[["pushW2","★★"],["pushW1","★"],["pushWh","◎"],["pushWb","基本"],["pushWm","万舟"],["pushWg","ガチ"]].filter(([id])=>document.getElementById(id).checked).map(([,c])=>c);
+    const want=[["pushW2","★★"],["pushW1","★"],["pushWh","◎"],["pushWb","基本"],["pushWm","万舟"],["pushWg","ガチ"],["pushWx","期待値"]].filter(([id])=>document.getElementById(id).checked).map(([,c])=>c);
     if(!want.length) return pushSay("受け取るものを1つ以上選んでください(全部やめるときは「やめる」)");
     try{ localStorage.setItem("kyoteiPushWant",JSON.stringify(want)); }catch(e){}
     const r=await pushCall("sub=1",{sub:sub.toJSON(),want});
@@ -4167,7 +4169,7 @@ async function pushOn(){
     pushSay(`この端末を登録しました(受け取るもの: ${want.join("・")}/宛先 ${r.n}件)。「通知のテスト」で届くか確かめてください`);
   }catch(e){ pushSay("登録できませんでした: "+e.message); } }
 /* 2026-12-01: 受け取るもの(★★・★・基本の買い目)の選択を、この端末に覚えておく */
-(function(){ try{ const w=JSON.parse(localStorage.getItem("kyoteiPushWant")||"null"); if(Array.isArray(w)) [["pushW2","★★"],["pushW1","★"],["pushWh","◎"],["pushWb","基本"],["pushWm","万舟"],["pushWg","ガチ"]].forEach(([id,c])=>{ const e=document.getElementById(id); if(e) e.checked=w.includes(c); }); }catch(e){} })();
+(function(){ try{ const w=JSON.parse(localStorage.getItem("kyoteiPushWant")||"null"); if(Array.isArray(w)) [["pushW2","★★"],["pushW1","★"],["pushWh","◎"],["pushWb","基本"],["pushWm","万舟"],["pushWg","ガチ"],["pushWx","期待値"]].forEach(([id,c])=>{ const e=document.getElementById(id); if(e) e.checked=w.includes(c); }); }catch(e){} })();
 async function pushOff(){
   try{ const reg=("serviceWorker" in navigator)?await navigator.serviceWorker.getRegistration():null, sub=reg?await reg.pushManager.getSubscription():null;
     if(sub){ try{ await pushCall("unsub=1",{endpoint:sub.endpoint}); }catch(e){} await sub.unsubscribe(); }
@@ -4182,7 +4184,7 @@ async function resLoad(){
   catch(e){ m.textContent="取れませんでした: "+e.message; m.className="msg err"; }
 }
 /* 2026-12-11b: 見やすく — 集計は表、同じレース・区分の目は1行、最新12件から */
-const RES_IDS={"★★":"resR2","★":"resR1","◎":"resRh","基本":"resRb","万舟":"resRm","ガチ":"resRg","基本→単勝":"resRt","基本→2連単":"resRn","期待値1.0→単勝":"resRe","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"resRe2"};
+const RES_IDS={"★★":"resR2","★":"resR1","◎":"resRh","基本":"resRb","万舟":"resRm","ガチ":"resRg","期待値":"resRx","基本→単勝":"resRt","基本→2連単":"resRn","期待値1.0→単勝":"resRe","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"resRe2"};
 const RES_SHORT={"期待値1.0→単勝":"期待値→単勝","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"期待値→単勝(2〜4号艇)","万舟":"万舟狙い"};
 let resShow=12, resMode="all";
 (function(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiResOn")||"null"); if(o) Object.entries(RES_IDS).forEach(([c,id])=>{ const e=document.getElementById(id); if(e&&c in o) e.checked=!!o[c]; }); }catch(e){} })();
