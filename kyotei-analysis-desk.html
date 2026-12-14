@@ -343,6 +343,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
   <div class="rbar">
     <button type="button" id="resFAll" aria-pressed="true" onclick="resFilt('all')">全部</button>
     <button type="button" id="resFHit" aria-pressed="false" onclick="resFilt('hit')">的中だけ</button>
+    <button type="button" id="resFPre" aria-pressed="false" onclick="resFilt('pre')">締切前</button>
     <button type="button" id="resFWait" aria-pressed="false" onclick="resFilt('wait')">結果待ち</button>
     <span class="hint" id="resCnt" style="margin:0"></span>
   </div>
@@ -4189,7 +4190,7 @@ const RES_SHORT={"期待値1.0→単勝":"期待値→単勝","期待値1.0→�
 let resShow=12, resMode="all";
 (function(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiResOn")||"null"); if(o) Object.entries(RES_IDS).forEach(([c,id])=>{ const e=document.getElementById(id); if(e&&c in o) e.checked=!!o[c]; }); }catch(e){} })();
 function resSaveOn(){ try{ const o={}; Object.entries(RES_IDS).forEach(([c,id])=>{ o[c]=document.getElementById(id).checked; }); localStorage.setItem("kyoteiResOn",JSON.stringify(o)); }catch(e){} resShow=12; }
-function resFilt(m){ resMode=m; resShow=12; [["all","resFAll"],["hit","resFHit"],["wait","resFWait"]].forEach(([k,id])=>document.getElementById(id).setAttribute("aria-pressed",String(k===m))); resRender(); }
+function resFilt(m){ resMode=m; resShow=12; [["all","resFAll"],["hit","resFHit"],["pre","resFPre"],["wait","resFWait"]].forEach(([k,id])=>document.getElementById(id).setAttribute("aria-pressed",String(k===m))); resRender(); }
 function resBkey(){ const n=new Date(); return `${n.getFullYear()}${String(n.getMonth()+1).padStart(2,"0")}${String(n.getDate()).padStart(2,"0")}`; }
 function resBought(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiBought")||"{}"); return o[resBkey()]||{}; }catch(e){ return {}; } }
 function resBuy(k,btn){ try{ const o=JSON.parse(localStorage.getItem("kyoteiBought")||"{}"), d=resBkey(); o[d]=o[d]||{}; if(o[d][k]) delete o[d][k]; else o[d][k]=1;
@@ -4225,16 +4226,17 @@ function resRender(){
   const G=new Map();
   (RES.rows||[]).filter(x=>on[x.cat]).forEach(x=>{ const k=x.dl+"|"+x.v+"|"+x.r+"|"+x.cat; let g=G.get(k); if(!g){ g={dl:x.dl,v:x.v,r:x.r,ven:x.ven,cat:x.cat,ty:x.ty,L:[]}; G.set(k,g); } g.L.push(x); });
   let rows=[...G.values()].map(g=>{ const h=g.L.filter(x=>x.res==="的中"); const w=g.L.filter(x=>x.res!=="的中"&&x.res!=="はずれ");
-    g.st=h.length?"hit":w.length?"wait":"miss"; g.pay=h.reduce((a,x)=>a+(+x.pay||0),0); g.win=(g.L.find(x=>x.win)||{}).win||""; return g; });
+    const nw=String(RES.now||"").match(/(\d{1,2}):(\d{2})/), nmin=nw?(+nw[1])*60+(+nw[2]):1440, dm=String(g.dl).split(":"), dmin=(+dm[0])*60+(+dm[1]||0);   /* 2026-12-15: 締切前と結果待ちを分ける(中継の時刻で比べる) */
+    g.st=h.length?"hit":w.length?(nmin>=dmin?"wait":"pre"):"miss"; g.pay=h.reduce((a,x)=>a+(+x.pay||0),0); g.win=(g.L.find(x=>x.win)||{}).win||""; return g; });
   rows.sort((a,b)=>a.dl<b.dl?1:a.dl>b.dl?-1:0);
-  const nAll=rows.length, nHit=rows.filter(g=>g.st==="hit").length, nWait=rows.filter(g=>g.st==="wait").length;
-  if(resMode==="hit") rows=rows.filter(g=>g.st==="hit"); else if(resMode==="wait") rows=rows.filter(g=>g.st==="wait");
-  document.getElementById("resCnt").textContent=nAll?`${nAll}レース(的中${nHit}・待ち${nWait})`:"";
+  const nAll=rows.length, nHit=rows.filter(g=>g.st==="hit").length, nWait=rows.filter(g=>g.st==="wait").length, nPre=rows.filter(g=>g.st==="pre").length;
+  if(resMode==="hit") rows=rows.filter(g=>g.st==="hit"); else if(resMode==="wait") rows=rows.filter(g=>g.st==="wait"); else if(resMode==="pre") rows=rows.filter(g=>g.st==="pre");
+  document.getElementById("resCnt").textContent=nAll?`${nAll}レース(的中${nHit}・締切前${nPre}・結果待ち${nWait})`:"";
   const shown=rows.slice(0,resShow);
   document.getElementById("resTbl").innerHTML=shown.map(g=>{
     const t=String(g.ty||"").split("|"), mk=[]; if(t[0]==="差され型") mk.push("1差"); else if(t[0]==="捲られ型") mk.push("1捲"); if(t[1]==="差し上手") mk.push("2差◯"); else if(t[1]==="差し下手") mk.push("2差✕");
     const cb=g.L.map(x=>`<span class="cb${x.res==="的中"?" h":x.res==="はずれ"?" x":""}"${x.ng?` title="外し:${esc(x.ng)}"`:""}>${esc(x.c)}<small>${x.o?(+x.o).toFixed(1):""}</small>${x.ng?`<sup>外</sup>`:""}</span>`).join("");
-    const r=g.st==="hit"?`<b class="pos">的中<br>${g.pay.toLocaleString()}円</b>`:g.st==="wait"?`<span style="color:var(--faint)">待ち</span>`:`<span style="color:var(--faint)">${esc(g.win)}</span>`;
+    const r=g.st==="hit"?`<b class="pos">的中<br>${g.pay.toLocaleString()}円</b>`:g.st==="pre"?`<span style="color:#F2C14E">締切前</span>`:g.st==="wait"?`<span style="color:var(--faint)">結果待ち</span>`:`<span style="color:var(--faint)">${esc(g.win)}</span>`;
     return `<tr${g.st==="hit"?' class="hit"':""}><td class="t">${esc(g.dl)}<small><a href="#" style="color:inherit" onclick="pickTimeline(${+g.v},${+g.r});return false">${esc(g.ven)}${+g.r}R</a></small><span class="kc">${esc(cn(g.cat))}</span><button type="button" class="buy${resBought()[g.dl+"|"+g.v+"|"+g.r+"|"+g.cat]?" on":""}" onclick="resBuy('${esc(g.dl+"|"+g.v+"|"+g.r+"|"+g.cat)}',this)">${resBought()[g.dl+"|"+g.v+"|"+g.r+"|"+g.cat]?"買った✓":"買った?"}</button>${mk.length?`<small>${mk.join(" ")}</small>`:""}</td><td class="c">${cb}</td><td class="r">${r}</td></tr>`; }).join("")||(nAll?`<tr><td class="hint">該当なし</td></tr>`:"");
   const mb=document.getElementById("resMoreBtn"), rest=rows.length-shown.length;
   mb.hidden=rest<=0; mb.textContent=`もっと見る(残り${rest}レース)`;
