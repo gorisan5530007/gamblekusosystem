@@ -343,6 +343,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
   <div class="rbar">
     <button type="button" id="resFAll" aria-pressed="true" onclick="resFilt('all')">全部</button>
     <button type="button" id="resFHit" aria-pressed="false" onclick="resFilt('hit')">的中だけ</button>
+    <button type="button" id="resFMiss" aria-pressed="false" onclick="resFilt('miss')">はずれ</button>
     <button type="button" id="resFPre" aria-pressed="false" onclick="resFilt('pre')">締切前</button>
     <button type="button" id="resFWait" aria-pressed="false" onclick="resFilt('wait')">結果待ち</button>
     <span class="hint" id="resCnt" style="margin:0"></span>
@@ -4187,10 +4188,13 @@ async function resLoad(){
 /* 2026-12-11b: 見やすく — 集計は表、同じレース・区分の目は1行、最新12件から */
 const RES_IDS={"★★":"resR2","★":"resR1","◎":"resRh","基本":"resRb","万舟":"resRm","ガチ":"resRg","期待値":"resRx","基本→単勝":"resRt","基本→2連単":"resRn","期待値1.0→単勝":"resRe","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"resRe2"};
 const RES_SHORT={"期待値1.0→単勝":"期待値→単勝","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"期待値→単勝(2〜4号艇)","万舟":"万舟狙い"};
-let resShow=12, resMode="all";
+let resShow=12, resMode="all", resModes=new Set();   /* 2026-12-15: 的中・はずれ・締切前・結果待ちは複数選べる(何も選んでいなければ全部) */
 (function(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiResOn")||"null"); if(o) Object.entries(RES_IDS).forEach(([c,id])=>{ const e=document.getElementById(id); if(e&&c in o) e.checked=!!o[c]; }); }catch(e){} })();
 function resSaveOn(){ try{ const o={}; Object.entries(RES_IDS).forEach(([c,id])=>{ o[c]=document.getElementById(id).checked; }); localStorage.setItem("kyoteiResOn",JSON.stringify(o)); }catch(e){} resShow=12; }
-function resFilt(m){ resMode=m; resShow=12; [["all","resFAll"],["hit","resFHit"],["pre","resFPre"],["wait","resFWait"]].forEach(([k,id])=>document.getElementById(id).setAttribute("aria-pressed",String(k===m))); resRender(); }
+function resFilt(m){ if(m==="all") resModes.clear(); else { resModes.has(m)?resModes.delete(m):resModes.add(m); if(resModes.size===4) resModes.clear(); }
+  resMode=resModes.size?"some":"all"; resShow=12;
+  [["hit","resFHit"],["miss","resFMiss"],["pre","resFPre"],["wait","resFWait"]].forEach(([k,id])=>document.getElementById(id).setAttribute("aria-pressed",String(resModes.has(k))));
+  document.getElementById("resFAll").setAttribute("aria-pressed",String(!resModes.size)); resRender(); }
 function resBkey(){ const n=new Date(); return `${n.getFullYear()}${String(n.getMonth()+1).padStart(2,"0")}${String(n.getDate()).padStart(2,"0")}`; }
 function resBought(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiBought")||"{}"); return o[resBkey()]||{}; }catch(e){ return {}; } }
 function resBuy(k,btn){ try{ const o=JSON.parse(localStorage.getItem("kyoteiBought")||"{}"), d=resBkey(); o[d]=o[d]||{}; if(o[d][k]) delete o[d][k]; else o[d][k]=1;
@@ -4230,7 +4234,7 @@ function resRender(){
     g.st=h.length?"hit":w.length?(nmin>=dmin?"wait":"pre"):"miss"; g.pay=h.reduce((a,x)=>a+(+x.pay||0),0); g.win=(g.L.find(x=>x.win)||{}).win||""; return g; });
   rows.sort((a,b)=>a.dl<b.dl?1:a.dl>b.dl?-1:0);
   const nAll=rows.length, nHit=rows.filter(g=>g.st==="hit").length, nWait=rows.filter(g=>g.st==="wait").length, nPre=rows.filter(g=>g.st==="pre").length;
-  if(resMode==="hit") rows=rows.filter(g=>g.st==="hit"); else if(resMode==="wait") rows=rows.filter(g=>g.st==="wait"); else if(resMode==="pre") rows=rows.filter(g=>g.st==="pre");
+  if(resModes.size) rows=rows.filter(g=>resModes.has(g.st));
   document.getElementById("resCnt").textContent=nAll?`${nAll}レース(的中${nHit}・締切前${nPre}・結果待ち${nWait})`:"";
   const shown=rows.slice(0,resShow);
   document.getElementById("resTbl").innerHTML=shown.map(g=>{
