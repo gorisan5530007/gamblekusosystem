@@ -626,7 +626,10 @@ async function api(request, env, u, cors) {
     if (q.get("dbg")) { const r2 = String(r).padStart(2, "0"), jcd = String(v).padStart(2, "0"), ref = "https://www.boatrace.jp/owpc/pc/race/index";   // 2026-12-15: 判定が0点続きの調査用(中身を返すだけ)
       const out = {}; try { const ht = await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${jcd}&hd=${now.ymd}`, ref); out.oddsLen = ht.length; const od = parseOdds(ht); out.oddsN = od ? Object.keys(od).length : null; out.oddsS = od ? Object.entries(od).slice(0, 5) : null; } catch (e) { out.oddsErr = String(e.message || e); }
       try { const b = parseBefore(await getText(`https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=${r}&jcd=${jcd}&hd=${now.ymd}`, ref)); out.boats = b; } catch (e) { out.befErr = String(e.message || e); }
-      out.e = x.e.map(b => ({ lane: b.lane, pu: b.pu, rs: b.rs, f: b.f, ty: b.ty })); out.Mkeys = Object.keys(idx.M); out.feats = idx.M.feats; out.VSD = idx.M.VSD[String(v)]; out.asof = idx.M.asof; return J(out); }
+      out.e = x.e.map(b => ({ lane: b.lane, pu: b.pu, rs: b.rs, f: b.f, ty: b.ty })); out.Mkeys = Object.keys(idx.M); out.feats = idx.M.feats; out.VSD = idx.M.VSD[String(v)]; out.asof = idx.M.asof;
+      try { out.bc = parseBc(await getText(BC.replace(/\{jj\}/g, jcd).replace("{d}", now.ymd).replace("{r2}", r2), "https://race.boatcast.jp/")); } catch (e) { out.bcErr = String(e.message || e); }
+      const site = SITES[v]; if (site) try { out.site = parseOri(await getText(site[0].replace("{d}", now.ymd).replace("{r}", r).replace("{r2}", r2), new URL(site[0]).origin + "/"), site[1]); } catch (e) { out.siteErr = String(e.message || e); }
+      return J(out); }
     const [s, msg, res] = await runOne(idx.M, x, now.ymd); return J({ s, msg, res }); }   // その場で1レース判定してみる(通知は送らない)
   if (q.has("tick")) return J({ r: await tick(env) });
   if (q.has("results")) { const now = jst(), ymd = /^\d{8}$/.test(q.get("results")) ? q.get("results") : now.ymd;
