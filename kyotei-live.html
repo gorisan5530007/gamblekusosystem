@@ -139,7 +139,7 @@ function renderLatest() {
   if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
   const prev = (D.picks || []).slice(1, 5);
   if (prev.length) h += `<div class="ttl" style="margin-top:16px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
-    const f = q.free.slice(0, 4).map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:2px 6px"><span class="tag t-${t.cat}" style="font-size:11px">${t.cat === "万舟" ? "万舟" : t.cat}</span>${boats(t.c)}</span>`).join("") + (q.free.length > 4 ? `<span style="color:var(--mut);font-size:13px">ほか${q.free.length - 4}点</span>` : "");
+    const f = q.free.slice(0, 3).map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:2px 6px"><span class="tag t-${t.cat}" style="font-size:11px">${t.cat === "万舟" ? "万舟" : t.cat}</span>${boats(t.c)}</span>`).join("") + (q.free.length > 3 ? `<span style="color:var(--mut);font-size:13px">ほか${q.free.length - 3}点</span>` : "");
     return `<div class="small" style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px;white-space:nowrap;overflow:hidden"><b style="min-width:86px">${esc(q.ven)}${q.r}R</b>${f || `<span style="color:var(--mut)">${q.paid.length ? "" : "見送り"}</span>`}${q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}</span>` : ""}</div>`; }).join("");
   $("latestBody").innerHTML = h;
   $("latestBody").className = "";
