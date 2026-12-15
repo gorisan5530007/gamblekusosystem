@@ -256,7 +256,7 @@ function judge(M, x, odds, boats, ori) {
     let s = 0; feats.forEach((k, j) => { const v = f[k]; if (v !== null && v !== undefined) s += M.th[1 + j] * ((v - M.mu[j]) / M.sd[j]); });
     return Math.exp(s);
   });
-  const inv = {}; let TI = 0; for (const c in odds) { inv[c] = 1 / odds[c]; TI += inv[c]; }
+  const inv = {}; let TI = 0; for (const c in odds) { inv[c] = 1 / odds[c]; TI += inv[c]; } G.jdbg = { g, TI };
   const q = {}; let Q = 0; const [L2, L3] = M.L;
   for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) for (let m = 0; m < 6; m++) { if (i === j || j === m || i === m) continue; const c = `${i + 1}-${j + 1}-${m + 1}`; if (c in inv) { q[c] = inv[c] / TI * g[i] * Math.pow(g[j], L2) * Math.pow(g[m], L3); Q += q[c]; } }
   /* 強さ指数(オッズを使わない予想)。進入はスタート展示の並び(取れなければ枠なり) */
@@ -629,6 +629,8 @@ async function api(request, env, u, cors) {
       out.e = x.e.map(b => ({ lane: b.lane, pu: b.pu, rs: b.rs, f: b.f, ty: b.ty })); out.Mkeys = Object.keys(idx.M); out.feats = idx.M.feats; out.VSD = idx.M.VSD[String(v)]; out.asof = idx.M.asof; out.M = { mu: idx.M.mu, sd: idx.M.sd, th: idx.M.th, L: idx.M.L, agree: idx.M.agree, PL: idx.M.PL }; out.f = x.e.map(b => b.f);
       try { out.bc = parseBc(await getText(BC.replace(/\{jj\}/g, jcd).replace("{d}", now.ymd).replace("{r2}", r2), "https://race.boatcast.jp/")); } catch (e) { out.bcErr = String(e.message || e); }
       const site = SITES[v]; if (site) try { out.site = parseOri(await getText(site[0].replace("{d}", now.ymd).replace("{r}", r).replace("{r2}", r2), new URL(site[0]).origin + "/"), site[1]); } catch (e) { out.siteErr = String(e.message || e); }
+      try { const od = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${jcd}&hd=${now.ymd}`, ref)), ori = Object.fromEntries(Object.keys(out.bc || {}).map(l => [l, [out.bc[l][2], out.bc[l][3], out.bc[l][4], null]]));
+        const [res, why] = judge(idx.M, x, od, out.boats, ori); out.j = { n: res ? res.length : null, why, top: res ? res.slice(0, 5) : null, dbg: G.jdbg }; } catch (e) { out.jErr = String(e.stack || e).slice(0, 400); }
       return J(out); }
     const [s, msg, res] = await runOne(idx.M, x, now.ymd); return J({ s, msg, res }); }   // その場で1レース判定してみる(通知は送らない)
   if (q.has("tick")) return J({ r: await tick(env) });
