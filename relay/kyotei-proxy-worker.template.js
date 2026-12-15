@@ -592,7 +592,7 @@ async function tick(env) {
    無料の目(基本・万舟・ガチ・期待値)は、同じレースの有料の目と重なるものを外す(Xの無料予想と同じ考え) */
 const PAID = new Set(["★★", "★", "◎"]);
 async function livePublic(env, cors, ymdQ) {
-  const KV = env.KV, now = { ...jst() }; if (/^\d{8}$/.test(ymdQ || "") && ymdQ < now.ymd) { now.ymd = ymdQ; now.hm = "23:59"; now.min = 1439; }   // 過去の日(画面の確認用)
+  const KV = store(env), now = { ...jst() }; if (/^\d{8}$/.test(ymdQ || "") && ymdQ < now.ymd) { now.ymd = ymdQ; now.hm = "23:59"; now.min = 1439; }   // 過去の日(画面の確認用)
   const _u = 0, cache = caches.default, ckey = new Request(`https://live.cache/${now.ymd}`);   // KVの書き込みを増やさないよう、20秒はCloudflareのキャッシュから返す
   const hit = await cache.match(ckey); if (hit) return new Response(await hit.text(), { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, picks: [] }, R = (await KV.get(`res:${now.ymd}`, "json")) || {};
