@@ -1,0 +1,29 @@
+name: スマホ版デスクのデータをパソコン版にそろえる
+on:
+  schedule:
+    - cron: "43 0 * * *"   # 毎日 9:43(日本時間)。パソコンが朝に中継へ送ったあと
+    - cron: "17 3 * * *"   # 念のため 12:17 にもう一度(新しくなければ何もしない)
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: 中継から読んで入れ替える
+        id: s
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: 2e6adc410a8c0d4703611ef5b958cffd
+        run: python relay/sync_desk_data.py
+      - name: 変わったら保存する
+        if: steps.s.outputs.changed == '1'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add kyotei-analysis-desk.html
+          git commit -m "デスク(スマホ版): データをパソコン版にそろえる(自動)"
+          git pull --rebase -q && git push
