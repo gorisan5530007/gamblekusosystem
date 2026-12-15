@@ -630,7 +630,7 @@ async function api(request, env, u, cors) {
       try { out.bc = parseBc(await getText(BC.replace(/\{jj\}/g, jcd).replace("{d}", now.ymd).replace("{r2}", r2), "https://race.boatcast.jp/")); } catch (e) { out.bcErr = String(e.message || e); }
       const site = SITES[v]; if (site) try { out.site = parseOri(await getText(site[0].replace("{d}", now.ymd).replace("{r}", r).replace("{r2}", r2), new URL(site[0]).origin + "/"), site[1]); } catch (e) { out.siteErr = String(e.message || e); }
       try { const od = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${jcd}&hd=${now.ymd}`, ref)), ori = Object.fromEntries(Object.keys(out.bc || {}).map(l => [l, [out.bc[l][2], out.bc[l][3], out.bc[l][4], null]]));
-        const [res, why] = judge(idx.M, x, od, out.boats, ori); out.j = { n: res ? res.length : null, why, top: res ? res.slice(0, 5) : null, dbg: G.jdbg }; } catch (e) { out.jErr = String(e.stack || e).slice(0, 400); }
+        const [res, why] = judge(idx.M, x, od, out.boats, ori); out.od = od; out.j = { n: res ? res.length : null, why, top: res ? res.slice(0, 5) : null, dbg: G.jdbg }; } catch (e) { out.jErr = String(e.stack || e).slice(0, 400); }
       return J(out); }
     const [s, msg, res] = await runOne(idx.M, x, now.ymd); return J({ s, msg, res }); }   // その場で1レース判定してみる(通知は送らない)
   if (q.has("tick")) return J({ r: await tick(env) });
