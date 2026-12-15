@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>ボートレースAI予想 ライブ</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@500;700;900&family=Roboto+Mono:wght@500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<style>
+/* 2026-12-16: YouTubeライブ(OBSのブラウザソース 1280×720)で流す画面。中継の ?live=1(鍵なし・無料の目だけ)を30秒ごとに読む */
+:root{--bg:#0b1220;--card:#131d31;--line:#24324d;--fg:#e8eefc;--mut:#8a9bbd;--acc:#3ec6d8;--gold:#f5c542;--hit:#ff5470;--ok:#4ade80}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:var(--bg);color:var(--fg);font-family:"Noto Sans JP","Yu Gothic UI","Meiryo",sans-serif}
+.mono{font-family:"Roboto Mono",monospace}
+header{height:64px;display:flex;align-items:center;padding:0 22px;border-bottom:2px solid var(--line);gap:18px;background:linear-gradient(90deg,#0f1a30,#0b1220)}
+header h1{font-size:26px;font-weight:900;letter-spacing:.04em}
+header h1 b{color:var(--acc)}
+.live{background:var(--hit);color:#fff;font-weight:900;font-size:14px;padding:3px 10px;border-radius:4px;animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.45}}
+header .date{color:var(--mut);font-size:18px}
+header .clock{margin-left:auto;font-size:30px;font-weight:700}
+main{display:grid;grid-template-columns:560px 1fr 330px;gap:14px;padding:14px 18px;height:612px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:hidden}
+.ttl{font-size:15px;color:var(--mut);font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px}
+.ttl .dot{width:8px;height:8px;border-radius:50%;background:var(--acc)}
+/* いちばん新しい判定 */
+#latest .race{font-size:34px;font-weight:900}
+#latest .race small{font-size:18px;color:var(--mut);font-weight:700;margin-left:10px}
+#latest .cd{font-size:20px;color:var(--gold);font-weight:700;margin:2px 0 10px}
+.cat{margin:8px 0 4px;font-size:16px;font-weight:900;display:flex;align-items:center;gap:8px}
+.tag{font-size:13px;padding:2px 8px;border-radius:4px;font-weight:900}
+.t-基本{background:#1e5d8c}.t-万舟{background:#8c3a1e}.t-ガチ{background:#3a5a2a}.t-期待値{background:#5b3a8c}
+.combos{display:flex;flex-wrap:wrap;gap:8px}
+.cb{display:flex;align-items:center;gap:6px;background:#0d1628;border:1px solid var(--line);border-radius:8px;padding:5px 9px}
+.cb .o{color:var(--mut);font-size:14px}
+.cb.hit{border-color:var(--hit);background:#3a1020}
+.boat{display:inline-flex;width:30px;height:30px;align-items:center;justify-content:center;font-weight:900;font-size:19px;border-radius:5px;border:1px solid #0003}
+.b1{background:#f4f4f4;color:#111}.b2{background:#1b1b1b;color:#fff;border-color:#555}.b3{background:#e2403a;color:#fff}.b4{background:#2b6be6;color:#fff}.b5{background:#f2d43a;color:#111}.b6{background:#2fae4e;color:#fff}
+.small .boat{width:22px;height:22px;font-size:14px;border-radius:4px}
+.paid{margin-top:12px;background:linear-gradient(90deg,#3d3410,#1f1a08);border:1px solid var(--gold);color:var(--gold);border-radius:10px;padding:10px 14px;font-size:20px;font-weight:900}
+.paid small{display:block;font-size:14px;color:#e8d9a0;font-weight:700;margin-top:2px}
+.none{color:var(--mut);font-size:18px;margin-top:8px}
+/* 次の締切 */
+#next table{width:100%;border-collapse:collapse;font-size:18px}
+#next td{padding:7px 4px;border-bottom:1px solid var(--line)}
+#next td.r{text-align:right}
+.st{font-size:13px;padding:2px 7px;border-radius:4px;font-weight:700}
+.st-w{background:#24324d;color:var(--mut)}.st-d{background:#123a2a;color:var(--ok)}.st-s{background:#3d3410;color:var(--gold)}
+/* 成績 */
+#score table{width:100%;border-collapse:collapse;font-size:16px}
+#score th{color:var(--mut);font-size:12px;font-weight:700;text-align:right;padding:3px 2px}
+#score th:first-child{text-align:left}
+#score td{padding:6px 2px;border-bottom:1px solid var(--line);text-align:right}
+#score td:first-child{text-align:left;font-weight:900}
+.up{color:var(--ok)}.dn{color:var(--hit)}
+#hits{margin-top:10px}
+#hits .h{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:16px}
+#hits .h .pay{margin-left:auto;color:var(--hit);font-weight:900;font-size:19px}
+.qr{display:flex;gap:12px;align-items:center;margin-top:10px;background:#0d1628;border-radius:10px;padding:10px}
+.qr .q{background:#fff;padding:5px;border-radius:6px;line-height:0}
+.qr div.t{font-size:14px;line-height:1.5}
+.qr b{color:var(--gold)}
+/* 下のテロップ */
+footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;border-top:1px solid var(--line);overflow:hidden;white-space:nowrap}
+#ticker{display:inline-block;padding-left:100%;font-size:18px;line-height:44px;animation:tick 70s linear infinite}
+@keyframes tick{to{transform:translateX(-100%)}}
+#ticker span{margin-right:48px}
+/* 的中の速報 */
+#flash{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000a;z-index:9}
+#flash .box{background:linear-gradient(135deg,#ff5470,#f5c542);color:#111;border-radius:20px;padding:30px 60px;text-align:center;box-shadow:0 0 60px #ff547088;animation:pop .5s ease-out}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+#flash .big{font-size:72px;font-weight:900}
+#flash .sub{font-size:30px;font-weight:900;margin-top:6px}
+.note{font-size:12px;color:var(--mut);margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+  <span class="live">LIVE</span>
+  <h1>ボートレース <b>AI予想</b> ライブ</h1>
+  <span class="date" id="date"></span>
+  <span class="clock mono" id="clock">--:--:--</span>
+</header>
+<main>
+  <section class="card" id="latest"><div class="ttl"><span class="dot"></span>いちばん新しい予想(締切10分前ごろに判定)</div><div id="latestBody" class="none">読み込み中…</div></section>
+  <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+    <section class="card" id="next" style="flex:1"><div class="ttl"><span class="dot"></span>このあとの締切</div><table id="nextT"></table></section>
+  </div>
+  <div style="display:flex;flex-direction:column;gap:14px">
+    <section class="card" id="score"><div class="ttl"><span class="dot"></span>今日の成績(1点100円)</div><table id="scoreT"></table>
+      <div id="hits"></div></section>
+    <section class="card" style="padding:10px 12px"><div class="qr"><div class="q" id="qr"></div><div class="t">★★(2つの予想が一致した目)は<br><b>note</b>で締切前に公開<br><span class="mono" style="font-size:12px">note.com/gamblekusoyarou</span></div></div></section>
+  </div>
+</main>
+<footer><div id="ticker"></div></footer>
+<div id="flash"><div class="box"><div class="big" id="flBig"></div><div class="sub" id="flSub"></div></div></div>
+<script>
+const RELAY = "https://kyotei-proxy.gorisan5530007.workers.dev/?live=1";
+const Q = new URLSearchParams(location.search), YMD = Q.get("ymd");   // ?ymd=20261214 で過去の日を表示(確認用)
+const FREE = ["基本", "万舟", "ガチ", "期待値"], PAIDC = ["★★", "★", "◎"];
+let D = null, seenHits = null, flashQ = [];
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const boats = c => c.split("-").map(n => `<span class="boat b${n}">${n}</span>`).join("");
+const yen = n => n.toLocaleString("ja-JP") + "円";
+const jstNow = () => new Date(Date.now() + 9 * 3600e3);
+const nowMin = () => { const d = jstNow(); return d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60; };
+const toMin = hm => { const [h, m] = hm.split(":").map(Number); return h * 60 + m; };
+const left = hm => { const s = Math.round((toMin(hm) - nowMin()) * 60); if (YMD) return ""; if (s <= 0) return "締切"; const m = Math.floor(s / 60); return m >= 60 ? `あと${Math.floor(m / 60)}時間${m % 60}分` : `あと${m}分${String(s % 60).padStart(2, "0")}秒`; };
+
+function tickClock() {
+  const d = jstNow();
+  $("clock").textContent = d.toISOString().slice(11, 19);
+  const ds = YMD ? `${YMD.slice(4, 6)}/${YMD.slice(6)}(過去の表示)` : `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${"日月火水木金土"[d.getUTCDay()]})`;
+  $("date").textContent = ds;
+  if (D) { renderLatest(); renderNext(); }
+}
+
+async function load() {
+  try {
+    const j = await fetch(RELAY + (YMD ? "&ymd=" + YMD : "") + "&_=" + Date.now()).then(r => r.json());
+    if (j.error) throw new Error(j.error);
+    D = j; renderAll();
+  } catch (e) { if (!D) $("latestBody").textContent = "データを待っています…"; }
+}
+
+function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker(); checkHits(); }
+
+function renderLatest() {
+  const p = (D.picks || [])[0];
+  if (!p) { $("latestBody").innerHTML = `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`; return; }
+  let h = `<div class="race">${esc(p.ven)} ${p.r}R<small>締切 ${p.dl}・判定 ${p.at}</small></div><div class="cd">${p.win ? `結果 ${p.win}(${yen(p.winPay)})` : esc(left(p.dl))}</div>`;
+  let any = false;
+  for (const cat of FREE) { const L = p.free.filter(t => t.cat === cat); if (!L.length) continue; any = true;
+    h += `<div class="cat"><span class="tag t-${cat}">${cat === "万舟" ? "万舟狙い" : cat}</span><span style="color:var(--mut);font-size:13px">${L.length}点</span></div><div class="combos">` +
+      L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--hit)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`; }
+  if (p.paid.length) h += `<div class="paid">${p.paid.map(esc).join("・")} あり → noteで公開中<small>目は有料noteで(締切前に追記しています)</small></div>`;
+  if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
+  $("latestBody").innerHTML = h;
+  $("latestBody").className = "";
+}
+
+function renderNext() {
+  const nm = YMD ? 0 : nowMin();
+  const L = (D.races || []).filter(x => x.m > nm - 0.5).sort((a, b) => a.m - b.m).slice(0, 12);
+  if (!L.length) { $("nextT").innerHTML = `<tr><td style="color:var(--mut)">${(D.races || []).length ? "今日のレースはすべて終わりました。ご視聴ありがとうございました!" : "今日のレース一覧を待っています…"}</td></tr>`; return; }
+  const P = Object.fromEntries((D.picks || []).map(p => [`${p.v}-${p.r}`, p]));
+  $("nextT").innerHTML = L.map(x => { const p = P[`${x.v}-${x.r}`]; const st = !x.judged ? `<span class="st st-w">判定待ち</span>` : p && p.paid.length ? `<span class="st st-s">${p.paid.join("・")}あり</span>` : p && p.free.length ? `<span class="st st-d">予想あり</span>` : `<span class="st st-w">見送り</span>`;
+    return `<tr><td style="font-weight:900">${esc(x.ven)} ${x.r}R</td><td class="mono">${x.dl}</td><td class="r mono" style="color:var(--gold)">${esc(left(x.dl))}</td><td class="r">${st}</td></tr>`; }).join("");
+}
+
+function renderScore() {
+  const S = D.sum || {}, rows = [];
+  for (const k of [...PAIDC.filter(k => k === "★★"), ...FREE]) { const s = S[k]; if (!s || !s.n) continue;
+    const roi = s.inv ? Math.round(s.ret / s.inv * 100) : 0, pl = s.ret - s.inv;
+    rows.push(`<tr><td>${k === "万舟" ? "万舟狙い" : k}</td><td class="mono">${s.hit}/${s.n}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
+  $("scoreT").innerHTML = rows.length ? `<tr><th></th><th>的中/点</th><th>収支</th><th>回収率</th></tr>` + rows.join("") : `<tr><td style="color:var(--mut);font-weight:500">結果が出たら表示します</td></tr>`;
+  const H = [];
+  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.paidHit) H.push({ p, t: { cat: p.paid.join("・"), c: null, pay: p.winPay } }); }
+  $("hits").innerHTML = H.length ? `<div class="ttl" style="margin:4px 0 0"><span class="dot" style="background:var(--hit)"></span>的中</div>` + H.slice(0, 5).map(({ p, t }) => `<div class="h small"><span class="tag t-${esc(t.cat)}" style="${PAIDC.some(k => t.cat.includes(k)) ? "background:#5a4a10;color:var(--gold)" : ""}">${t.cat === "万舟" ? "万舟" : esc(t.cat)}</span>${esc(p.ven)}${p.r}R ${t.c ? boats(t.c) : boats(p.win)}<span class="pay mono">${yen(t.pay)}</span></div>`).join("") : "";
+}
+
+function renderTicker() {
+  const items = (D.picks || []).slice(0, 12).map(p => {
+    const f = FREE.map(cat => { const L = p.free.filter(t => t.cat === cat); return L.length ? `${cat === "万舟" ? "万舟狙い" : cat} ${L.map(t => t.c).join(" / ")}` : ""; }).filter(Boolean).join("　");
+    return `<span>【${esc(p.ven)}${p.r}R 締切${p.dl}】${esc(f || "見送り")}${p.paid.length ? `　<b style="color:var(--gold)">${p.paid.join("・")}あり→note</b>` : ""}${p.win ? `　結果 ${p.win}` : ""}</span>`; });
+  items.push(`<span style="color:var(--mut)">AIの予想です。オッズは判定した時点の数字で、締切までに変わります。舟券は自己責任でお願いします。</span>`);
+  const html = items.join("");
+  if ($("ticker").dataset.h !== html) { $("ticker").dataset.h = html; $("ticker").innerHTML = html; }
+}
+
+/* 新しく的中したら、画面いっぱいに速報を出す(はじめて読んだときの的中は出さない) */
+function checkHits() {
+  const cur = new Map();
+  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) cur.set(`${p.v}-${p.r}-${t.cat}-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R ${t.cat === "万舟" ? "万舟狙い" : t.cat} ${t.c}` });
+    if (p.paidHit) cur.set(`${p.v}-${p.r}-paid`, { big: `${p.paid.join("・")} 的中!`, sub: `${p.ven}${p.r}R ${yen(p.winPay)}(目はnoteで公開)` }); }
+  if (seenHits) for (const [k, v] of cur) if (!seenHits.has(k)) flashQ.push(v);
+  seenHits = new Set(cur.keys()); showFlash();
+}
+let flashing = false;
+function showFlash() {
+  if (flashing || !flashQ.length) return; flashing = true; const v = flashQ.shift();
+  $("flBig").textContent = v.big; $("flSub").textContent = v.sub; $("flash").style.display = "flex";
+  setTimeout(() => { $("flash").style.display = "none"; flashing = false; showFlash(); }, 9000);
+}
+
+try { const q = qrcode(0, "M"); q.addData("https://note.com/gamblekusoyarou"); q.make(); $("qr").innerHTML = q.createImgTag(3, 0); } catch (e) {}
+tickClock(); setInterval(tickClock, 1000);
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>
