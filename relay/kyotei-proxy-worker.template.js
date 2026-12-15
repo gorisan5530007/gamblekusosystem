@@ -40,7 +40,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const u = new URL(request.url);
     if (u.searchParams.has("mk")) { try { return await mbox(request, env, u, cors); } catch (e) { return new Response("error: " + String(e && e.stack || e).slice(0, 400), { status: 500, headers: cors }); } }   // 2026-12-12: Muse 用の鍵(投稿の材料を読む・投稿済みを記録するだけ)
-    if (u.searchParams.has("live")) { try { return await livePublic(env, cors); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } }); } }   // 2026-12-16: ライブ配信の画面用(鍵なし・無料の目だけ)
+    if (u.searchParams.has("live")) { try { return await livePublic(env, cors, u.searchParams.get("ymd")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } }); } }   // 2026-12-16: ライブ配信の画面用(鍵なし・無料の目だけ)
     if (u.searchParams.get("key") !== KEY) return new Response("bad key", { status: 401, headers: cors });
     if (u.searchParams.has("ping")) return new Response("ok " + VERSION, { headers: cors });
     { const a = await api(request, env, u, cors); if (a) return a; }   // ★★のプッシュ通知まわり(通知の宛先の登録・下ごしらえデータの受け取り・状況)
@@ -591,8 +591,9 @@ async function tick(env) {
 /* 2026-12-16: ライブ配信(YouTube)の画面用。鍵なしで読めるので、有料(★★・★・◎)の目は出さず「あり」だけ。
    無料の目(基本・万舟・ガチ・期待値)は、同じレースの有料の目と重なるものを外す(Xの無料予想と同じ考え) */
 const PAID = new Set(["★★", "★", "◎"]);
-async function livePublic(env, cors) {
-  const KV = env.KV, now = jst(), cache = caches.default, ckey = new Request(`https://live.cache/${now.ymd}`);   // KVの書き込みを増やさないよう、20秒はCloudflareのキャッシュから返す
+async function livePublic(env, cors, ymdQ) {
+  const KV = env.KV, now = { ...jst() }; if (/^\d{8}$/.test(ymdQ || "") && ymdQ < now.ymd) { now.ymd = ymdQ; now.hm = "23:59"; now.min = 1439; }   // 過去の日(画面の確認用)
+  const _u = 0, cache = caches.default, ckey = new Request(`https://live.cache/${now.ymd}`);   // KVの書き込みを増やさないよう、20秒はCloudflareのキャッシュから返す
   const hit = await cache.match(ckey); if (hit) return new Response(await hit.text(), { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, picks: [] }, R = (await KV.get(`res:${now.ymd}`, "json")) || {};
   const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
