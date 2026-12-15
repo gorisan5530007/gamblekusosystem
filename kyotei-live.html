@@ -56,7 +56,7 @@ main{display:grid;grid-template-columns:560px 1fr 330px;gap:14px;padding:14px 18
 .up{color:var(--ok)}.dn{color:var(--hit)}
 #hits{margin-top:10px}
 #hits .h{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:16px}
-#hits .h .pay{margin-left:auto;color:var(--hit);font-weight:900;font-size:19px}
+#hits .h{white-space:nowrap}#hits .h .pay{margin-left:auto;white-space:nowrap;color:var(--hit);font-weight:900;font-size:19px}
 .qr{display:flex;gap:12px;align-items:center;margin-top:10px;background:#0d1628;border-radius:10px;padding:10px}
 .qr .q{background:#fff;padding:5px;border-radius:6px;line-height:0}
 .qr div.t{font-size:14px;line-height:1.5}
@@ -122,7 +122,7 @@ async function load() {
     const j = await fetch(RELAY + (YMD ? "&ymd=" + YMD : "") + "&_=" + Date.now()).then(r => r.json());
     if (j.error) throw new Error(j.error);
     D = j; renderAll();
-  } catch (e) { if (!D) $("latestBody").textContent = "データを待っています…"; }
+  } catch (e) { if (!D) { $("latestBody").textContent = "データを待っています…"; setTimeout(load, 5000); } }
 }
 
 function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker(); checkHits(); }
@@ -137,6 +137,10 @@ function renderLatest() {
       L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--hit)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`; }
   if (p.paid.length) h += `<div class="paid">${p.paid.map(esc).join("・")} あり → noteで公開中<small>目は有料noteで(締切前に追記しています)</small></div>`;
   if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
+  const prev = (D.picks || []).slice(1, 5);
+  if (prev.length) h += `<div class="ttl" style="margin-top:16px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
+    const f = q.free.slice(0, 4).map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:2px 6px"><span class="tag t-${t.cat}" style="font-size:11px">${t.cat === "万舟" ? "万舟" : t.cat}</span>${boats(t.c)}</span>`).join("") + (q.free.length > 4 ? `<span style="color:var(--mut);font-size:13px">ほか${q.free.length - 4}点</span>` : "");
+    return `<div class="small" style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px;white-space:nowrap;overflow:hidden"><b style="min-width:86px">${esc(q.ven)}${q.r}R</b>${f || `<span style="color:var(--mut)">${q.paid.length ? "" : "見送り"}</span>`}${q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}</span>` : ""}</div>`; }).join("");
   $("latestBody").innerHTML = h;
   $("latestBody").className = "";
 }
@@ -157,7 +161,7 @@ function renderScore() {
     rows.push(`<tr><td>${k === "万舟" ? "万舟狙い" : k}</td><td class="mono">${s.hit}/${s.n}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
   $("scoreT").innerHTML = rows.length ? `<tr><th></th><th>的中/点</th><th>収支</th><th>回収率</th></tr>` + rows.join("") : `<tr><td style="color:var(--mut);font-weight:500">結果が出たら表示します</td></tr>`;
   const H = [];
-  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.paidHit) H.push({ p, t: { cat: p.paid.join("・"), c: null, pay: p.winPay } }); }
+  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.paidHit) H.push({ p, t: { cat: p.paid.includes("★★") ? "★★" : p.paid[0], c: null, pay: p.winPay } }); }
   $("hits").innerHTML = H.length ? `<div class="ttl" style="margin:4px 0 0"><span class="dot" style="background:var(--hit)"></span>的中</div>` + H.slice(0, 5).map(({ p, t }) => `<div class="h small"><span class="tag t-${esc(t.cat)}" style="${PAIDC.some(k => t.cat.includes(k)) ? "background:#5a4a10;color:var(--gold)" : ""}">${t.cat === "万舟" ? "万舟" : esc(t.cat)}</span>${esc(p.ven)}${p.r}R ${t.c ? boats(t.c) : boats(p.win)}<span class="pay mono">${yen(t.pay)}</span></div>`).join("") : "";
 }
 
