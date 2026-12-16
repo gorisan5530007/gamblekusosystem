@@ -1,5 +1,5 @@
 /*
-  競艇ツール用の中継(Cloudflare Workers)  版: 2026-11-20a(★★の判定を締切10分前と5分前の2回・通知の記録)
+  競艇ツール用の中継(Cloudflare Workers)  版: 2026-12-16(オリ展がそろえば締切13分前から判定・そろわなければ10分前から)
   スマホのブラウザからはボートレース公式サイトを直接読み込めない(ブラウザの安全のための制限)ため、
   この中継を通して、出走表・直前情報・オッズのページを取ってくる。
 
@@ -88,6 +88,7 @@ const VER_STAR = "2026-12-13c";   // 区分の中をフォーメーション順�
 //   // 通知を押すと、そのレースをデスクで開く(url に ?race=場-R)
 //   // ★と基本の買い目(割安度1.2以上・50倍以下)も通知。端末ごとに選べる
 const AT = 10;            // 締切の何分前から判定するか(1回目)
+const AT_EARLY = 13;      // 2026-12-16: オリ展・直前情報がそろっていれば、この分前から判定する(そろうまでは試すだけで、試した回数に数えない)
 const AT2 = 5;            // 2回目(オッズが動いて★★に入る目を取りこぼさないため)
 const MAX_PER_TICK = 2;   // 1回の起動で見るレースの数(取りに行く回数と計算時間を抑える)
 const SUBJECT = "https://kyotei-site.gorisan5530007.workers.dev/";   // 通知の送り主の連絡先(プッシュ通知の決まりで必要。個人の情報は入れない)
@@ -539,14 +540,15 @@ async function tick(env) {
     }
     if (nw) await KV.put(`w20:${now.ymd}`, JSON.stringify(G.w20), { expirationTtl: 172800 });
   } catch (e) {}
-  const due = idx.races.filter(([v, r, dl]) => dl - now.min <= AT && dl > now.min - 1); if (!due.length) return "待機中";
+  const due = idx.races.filter(([v, r, dl]) => dl - now.min <= AT_EARLY && dl > now.min - 1); if (!due.length) return "待機中";
   const st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, log: [], picks: [] }; st.sent = st.sent || {};
   let changed = false, n = 0; const notes = [];
   /* 1回目(締切AT分前〜)と2回目(AT2分前〜)。まだ試していないものを先に、次に締切の近い順 */
   const stage = ([v, r]) => st.done[`${v}-${r}`] || 0;
   const tr = ([v, r]) => G.tries[`${v}-${r}-${stage([v, r])}`] || 0;
   const want = ([v, r, dl]) => { const sg = stage([v, r]); return sg === 0 || (sg === 1 && dl - now.min <= AT2); };
-  for (const q of due.filter(want).sort((a, b) => (tr(a) - tr(b)) || (a[2] - b[2]))) {
+  const early = ([v, r, dl]) => stage([v, r]) === 0 && dl - now.min > AT;   // 10分前より前(そろっていれば判定するだけ)
+  for (const q of due.filter(want).sort((a, b) => (early(a) - early(b)) || (tr(a) - tr(b)) || (a[2] - b[2]))) {
     const [v, r, dl] = q, k = `${v}-${r}`, sg = stage(q), tk = `${k}-${sg}`;
     const dlS = `${String(Math.floor(dl / 60)).padStart(2, "0")}:${String(dl % 60).padStart(2, "0")}`;
     if (now.min > dl - 0.5) { if (sg === 0) st.log.push(`${VEN[v]}${r}R: 締切までに判定できなかった`); st.done[k] = 2; changed = true; continue; }
@@ -555,7 +557,9 @@ async function tick(env) {
     G.last[tk] = Date.now();
     if (!G.ven[v]) G.ven[v] = await KV.get(`d:${now.ymd}:${v}`, "json");
     const x = (G.ven[v] || []).find(t => t.r === r); if (!x) { st.done[k] = 2; changed = true; continue; }
+    const ea = early(q);
     let [s, msg, res] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k]);
+    if (ea && !(s === "done" && res)) continue;   // 2026-12-16: 早めの試しでそろっていなければ、10分前まで何もしない(回数にも数えない)
     /* 2026-12-06: 2回目(5分前)に初めて出る万舟狙いは成績が悪い(検証73%)ので出さない */
     if (res && sg === 1) res = res.filter(t => t.k !== "万舟");
     G.tries[tk] = (G.tries[tk] || 0) + 1;
