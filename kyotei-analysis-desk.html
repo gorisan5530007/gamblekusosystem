@@ -4182,7 +4182,8 @@ async function pushTest(){ try{ pushSay("送信中…"); const r=await pushCall(
 let RES=null, resTimer=null;
 async function resLoad(){
   const m=document.getElementById("resMsg");
-  try{ RES=await pushCall("results=1"); m.textContent=`${RES.now} 時点`; m.className="msg ok"; resRender(); }
+  m.textContent="読み込み中…"; m.className="msg";   /* 2026-12-16: 押したのがわかるように・止まったら20秒であきらめる */
+  try{ RES=await Promise.race([pushCall("results=1"), new Promise((_,rj)=>setTimeout(()=>rj(new Error("20秒たっても返事がありません")),20000))]); m.textContent=`${RES.now} 時点`; m.className="msg ok"; resRender(); }
   catch(e){ m.textContent="取れませんでした: "+e.message; m.className="msg err"; }
 }
 /* 2026-12-11b: 見やすく — 集計は表、同じレース・区分の目は1行、最新12件から */
