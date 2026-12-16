@@ -625,7 +625,7 @@ async function livePublic(env, cors, ymdQ) {
 async function api(request, env, u, cors) {
   const KV = store(env), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
-  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
+  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
   /* 2026-12-08: パソコンの見張り。?hb=1(POST, パソコン→中継の生存の合図と状態)、?pc=1(デスク→今の状態)、?cmd=restart(デスク→立ち上げ直しの指示)、?cmd=get(パソコン→指示の受け取り) */
@@ -642,8 +642,11 @@ async function api(request, env, u, cors) {
     return J({ error: "指定が違います" }, 400); }
   if (q.has("sub")) { const B = await request.json(), s = B.sub; if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return J({ error: "宛先の形が違います" }, 400);
     const subs = ((await KV.get("subs", "json")) || []).filter(x => x.endpoint !== s.endpoint); const bw = B.want; const want = Array.isArray(bw) ? bw.filter(c => CATS.includes(c)) : null;
-    subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, ...(want && want.length ? { want } : {}) });
+    subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, ...(want && want.length ? { want } : {}), og: request.headers.get("Origin") || "", at: Date.now() });   // 2026-12-16: どのページから登録したか(引っ越し用)
     await KV.put("subs", JSON.stringify(subs.slice(-10))); return J({ ok: true, n: Math.min(10, subs.length) }); }
+  /* 2026-12-16: ページの引っ越し(GitHub → Cloudflare)。新しいページ(workers.dev)から登録した宛先だけ残す。?subprune=1(見るだけは &dry=1) */
+  if (q.has("subprune")) { const all = (await KV.get("subs", "json")) || [], keep = all.filter(x => /workers\.dev/.test(x.og || "")); const info = all.map(x => ({ og: x.og || "(古いページ)", at: x.at || 0, want: x.want || null }));
+    if (!q.get("dry") && keep.length) await KV.put("subs", JSON.stringify(keep)); return J({ ok: true, before: all.length, after: q.get("dry") || !keep.length ? all.length : keep.length, info }); }
   if (q.has("unsub")) { const ep = (await request.json()).endpoint; const subs = ((await KV.get("subs", "json")) || []).filter(x => x.endpoint !== ep); await KV.put("subs", JSON.stringify(subs)); return J({ ok: true, n: subs.length }); }
   /* 2026-12-10: 展開データ(結果から集計)。?rt=1&tb=登録番号,… → 今日の下ごしらえデータ(part=rt)から、その選手のぶん */
   if (q.has("rt")) { const now = jst(), all = (await KV.get(`d:${now.ymd}:rt`, "json")) || {}, tbs = String(q.get("tb") || "").split(",").map(t => t.trim()).filter(Boolean).slice(0, 12);
