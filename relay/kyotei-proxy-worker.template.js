@@ -90,7 +90,7 @@ const VER_STAR = "2026-12-13c";   // 区分の中をフォーメーション順�
 const AT = 10;            // 締切の何分前から判定するか(1回目)
 const AT2 = 5;            // 2回目(オッズが動いて★★に入る目を取りこぼさないため)
 const MAX_PER_TICK = 2;   // 1回の起動で見るレースの数(取りに行く回数と計算時間を抑える)
-const SUBJECT = "https://gorisan5530007.github.io/gamblekusosystem/";   // 通知の送り主の連絡先(プッシュ通知の決まりで必要。個人の情報は入れない)
+const SUBJECT = "https://kyotei-site.gorisan5530007.workers.dev/";   // 通知の送り主の連絡先(プッシュ通知の決まりで必要。個人の情報は入れない)
 
 const SITES = {
   1: ["https://www.kiryu-kyotei.com/modules/yosou/cyokuzen.php?day={d}&race={r}&if=1&kind=2", "half"],
