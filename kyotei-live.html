@@ -25,7 +25,8 @@ main{display:grid;grid-template-columns:560px 1fr 330px;gap:14px;padding:14px 18
 .ttl{font-size:15px;color:var(--mut);font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px}
 .ttl .dot{width:8px;height:8px;border-radius:50%;background:var(--acc)}
 /* いちばん新しい判定 */
-#latest .race{font-size:34px;font-weight:900}
+#latest{overflow:hidden}#latest .race{font-size:34px;font-weight:900}
+#latest.dense .boat{width:24px;height:24px;font-size:15px}#latest.dense .cb{padding:3px 6px}#latest.dense .race{font-size:28px}
 #latest .race small{font-size:18px;color:var(--mut);font-weight:700;margin-left:10px}
 #latest .cd{font-size:20px;color:var(--gold);font-weight:700;margin:2px 0 10px}
 .cat{margin:8px 0 4px;font-size:16px;font-weight:900;display:flex;align-items:center;gap:8px}
@@ -137,12 +138,13 @@ function renderLatest() {
       L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--hit)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`; }
   if (p.paid.length) h += `<div class="paid">${p.paid.map(esc).join("・")} あり → noteで公開中<small>目は有料noteで(締切前に追記しています)</small></div>`;
   if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
-  const prev = (D.picks || []).slice(1, 5);
-  if (prev.length) h += `<div class="ttl" style="margin-top:16px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
-    const f = q.free.slice(0, 3).map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:2px 6px"><span class="tag t-${t.cat}" style="font-size:11px">${t.cat === "万舟" ? "万舟" : t.cat}</span>${boats(t.c)}</span>`).join("") + (q.free.length > 3 ? `<span style="color:var(--mut);font-size:13px">ほか${q.free.length - 3}点</span>` : "");
-    return `<div class="small" style="display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px;white-space:nowrap;overflow:hidden"><b style="min-width:86px">${esc(q.ven)}${q.r}R</b>${f || `<span style="color:var(--mut)">${q.paid.length ? "" : "見送り"}</span>`}${q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}</span>` : ""}</div>`; }).join("");
+  const prev = (D.picks || []).slice(1, 4);   // 2026-12-16: ひとつ前も買い目は全部(折り返して出す)
+  if (prev.length) h += `<div class="ttl" style="margin-top:14px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
+    const f = FREE.map(cat => { const L = q.free.filter(t => t.cat === cat); return L.length ? `<span class="tag t-${cat}" style="font-size:11px">${cat === "万舟" ? "万舟" : cat}</span>` + L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : ""; }).join("");
+    return `<div class="small" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px"><b style="min-width:80px">${esc(q.ven)}${q.r}R</b>${f || (q.paid.length ? "" : `<span style="color:var(--mut)">見送り</span>`)}${q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり→note</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}</span>` : ""}</div>`; }).join("");
   $("latestBody").innerHTML = h;
   $("latestBody").className = "";
+  const card = $("latest"); card.classList.remove("dense"); if (card.scrollHeight > card.clientHeight + 2) card.classList.add("dense");
 }
 
 function renderNext() {
