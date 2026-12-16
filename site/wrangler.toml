@@ -1,0 +1,10 @@
+# 2026-12-16: デスク・ライブ画面などのページを Cloudflare に置く(GitHub を非公開にしても URL で使えるように)
+# URL: https://kyotei-site.gorisan5530007.workers.dev/kyotei-analysis-desk.html
+name = "kyotei-site"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[assets]
+directory = "../_site"
+html_handling = "none"
+not_found_handling = "404-page"
