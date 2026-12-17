@@ -35,7 +35,7 @@ main{display:grid;grid-template-columns:560px 1fr 330px;gap:14px;padding:14px 18
 .combos{display:flex;flex-wrap:wrap;gap:8px}
 .cb{display:flex;align-items:center;gap:6px;background:#0d1628;border:1px solid var(--line);border-radius:8px;padding:5px 9px}
 .cb .o{color:var(--mut);font-size:14px}
-.cb.hit{border-color:var(--hit);background:#3a1020}
+.cb.hit{border-color:var(--ok);background:#0f3a24}
 .boat{display:inline-flex;width:30px;height:30px;align-items:center;justify-content:center;font-weight:900;font-size:19px;border-radius:5px;border:1px solid #0003}
 .b1{background:#f4f4f4;color:#111}.b2{background:#1b1b1b;color:#fff;border-color:#555}.b3{background:#e2403a;color:#fff}.b4{background:#2b6be6;color:#fff}.b5{background:#f2d43a;color:#111}.b6{background:#2fae4e;color:#fff}
 .small .boat{width:22px;height:22px;font-size:14px;border-radius:4px}
@@ -57,7 +57,7 @@ main{display:grid;grid-template-columns:560px 1fr 330px;gap:14px;padding:14px 18
 .up{color:var(--ok)}.dn{color:var(--hit)}
 #hits{margin-top:10px}
 #hits .h{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:16px}
-#hits .h{white-space:nowrap}#hits .h .pay{margin-left:auto;white-space:nowrap;color:var(--hit);font-weight:900;font-size:19px}
+#hits .h{white-space:nowrap}#hits .h .pay{margin-left:auto;white-space:nowrap;color:var(--ok);font-weight:900;font-size:19px}
 .qr{display:flex;gap:12px;align-items:center;margin-top:10px;background:#0d1628;border-radius:10px;padding:10px}
 .qr .q{background:#fff;padding:5px;border-radius:6px;line-height:0}
 .qr div.t{font-size:14px;line-height:1.5}
@@ -135,7 +135,7 @@ function renderLatest() {
   let any = false;
   for (const cat of FREE) { const L = p.free.filter(t => t.cat === cat); if (!L.length) continue; any = true;
     h += `<div class="cat"><span class="tag t-${cat}">${cat === "万舟" ? "万舟狙い" : cat}</span><span style="color:var(--mut);font-size:13px">${L.length}点</span></div><div class="combos">` +
-      L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--hit)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`; }
+      L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--ok)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`; }
   if (p.paid.length) h += `<div class="paid">${p.paid.map(esc).join("・")} あり → noteで公開中<small>目は有料noteで(締切前に追記しています)</small></div>`;
   if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
   const prev = (D.picks || []).slice(1, 4);   // 2026-12-16: ひとつ前も買い目は全部(折り返して出す)
