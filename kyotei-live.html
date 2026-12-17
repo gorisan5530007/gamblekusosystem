@@ -98,7 +98,7 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 <div id="flash"><div class="box"><div class="big" id="flBig"></div><div class="sub" id="flSub"></div></div></div>
 <script>
 const RELAY = "https://kyotei-proxy.gorisan5530007.workers.dev/?live=1";
-const Q = new URLSearchParams(location.search), YMD = Q.get("ymd");   // ?ymd=20261214 で過去の日を表示(確認用)
+const Q = new URLSearchParams(location.search), YMD = Q.get("ymd"), RACE = Q.get("race");   // ?race=24-3 でそのレースを大きく出す(的中ポストの切り抜き用)   // ?ymd=20261214 で過去の日を表示(確認用)
 const FREE = ["基本", "万舟", "ガチ", "期待値"], PAIDC = ["★★", "★", "◎"];
 let D = null, seenHits = null, flashQ = [];
 const $ = id => document.getElementById(id);
@@ -129,7 +129,7 @@ async function load() {
 function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker(); checkHits(); }
 
 function renderLatest() {
-  const p = (D.picks || [])[0];
+  const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
   if (!p) { $("latestBody").innerHTML = `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`; return; }
   let h = `<div class="race">${esc(p.ven)} ${p.r}R<small>締切 ${p.dl}・判定 ${p.at}</small></div><div class="cd">${p.win ? `結果 ${p.win}(${yen(p.winPay)})` : esc(left(p.dl))}</div>`;
   let any = false;
@@ -138,7 +138,7 @@ function renderLatest() {
       L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--ok)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`; }
   if (p.paid.length) h += `<div class="paid">${p.paid.map(esc).join("・")} あり → noteで公開中<small>目は有料noteで(締切前に追記しています)</small></div>`;
   if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
-  const prev = (D.picks || []).slice(1, 4);   // 2026-12-16: ひとつ前も買い目は全部(折り返して出す)
+  const prev = RACE ? [] : (D.picks || []).slice(1, 4);   // 2026-12-16: ひとつ前も買い目は全部(折り返して出す)
   if (prev.length) h += `<div class="ttl" style="margin-top:14px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
     const f = FREE.map(cat => { const L = q.free.filter(t => t.cat === cat); return L.length ? `<span class="tag t-${cat}" style="font-size:11px">${cat === "万舟" ? "万舟" : cat}</span>` + L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : ""; }).join("");
     return `<div class="small" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px"><b style="min-width:80px">${esc(q.ven)}${q.r}R</b>${f || (q.paid.length ? "" : `<span style="color:var(--mut)">見送り</span>`)}${q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり→note</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}</span>` : ""}</div>`; }).join("");
@@ -181,7 +181,7 @@ function checkHits() {
   const cur = new Map();
   for (const p of D.picks || []) { for (const t of p.free) if (t.hit) cur.set(`${p.v}-${p.r}-${t.cat}-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R ${t.cat === "万舟" ? "万舟狙い" : t.cat} ${t.c}` });
     if (p.paidHit) cur.set(`${p.v}-${p.r}-paid`, { big: `${p.paid.join("・")} 的中!`, sub: `${p.ven}${p.r}R ${yen(p.winPay)}(目はnoteで公開)` }); }
-  if (seenHits) for (const [k, v] of cur) if (!seenHits.has(k)) flashQ.push(v);
+  if (seenHits && !RACE) for (const [k, v] of cur) if (!seenHits.has(k)) flashQ.push(v);
   seenHits = new Set(cur.keys()); showFlash();
 }
 let flashing = false;
