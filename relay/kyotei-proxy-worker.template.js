@@ -657,6 +657,13 @@ async function livePublic(env, cors, ymdQ) {
   for (const k in REF) { const o = byK[k], x = R[k], f = REF[k], hitOf = c => x && x.c ? (x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0) : null;
     const mk = (lab, L) => L.map(([c, od]) => { const p = hitOf(c); const S = sum[lab] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (p !== null) { S.n++; S.inv += 100; S.ret += p; if (p > 0) S.hit++; } return { c, o: od, hit: p === null ? null : p > 0, pay: p || 0 }; });
     o.ref = { src: f.src, h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n) }; }
+  /* 2026-12-19: 区分ごとのレース数(結果が出たもの)と、1点でも当たったレース数 */
+  const RS = {}, addR = (cat, k, hit) => { const o = RS[cat] ||= { d: new Set(), h: new Set() }; o.d.add(k); if (hit) o.h.add(k); };
+  for (const o of out) { const k = `${o.v}-${o.r}`; if (!o.win) continue;
+    for (const t of o.free || []) addR(t.cat, k, t.hit);
+    for (const c of o.paid || []) addR(c, k, (o.hitCats || []).includes(c));
+    if (o.ref) for (const [key, lab] of [["h", "本線"], ["o", "抑え"], ["n", "狙い"]]) for (const t of o.ref[key] || []) addR(lab, k, t.hit); }
+  for (const c in RS) { const S = sum[c] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; S.r = RS[c].d.size; S.rh = RS[c].h.size; }
   out.sort((a, b) => (a.dl < b.dl ? 1 : a.dl > b.dl ? -1 : 0));
   const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum });
   await cache.put(ckey, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=20" } }));

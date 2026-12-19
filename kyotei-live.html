@@ -20,7 +20,7 @@ header h1 b{color:var(--acc)}
 @keyframes blink{50%{opacity:.45}}
 header .date{color:var(--mut);font-size:18px}
 header .clock{margin-left:auto;font-size:30px;font-weight:700}
-main{display:grid;grid-template-columns:560px 1fr 330px;gap:14px;padding:14px 18px;height:612px}
+main{display:grid;grid-template-columns:560px 250px 1fr;gap:14px;padding:14px 18px;height:612px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 16px;overflow:hidden}
 .ttl{font-size:15px;color:var(--mut);font-weight:700;margin-bottom:8px;display:flex;align-items:center;gap:8px}
 .ttl .dot{width:8px;height:8px;border-radius:50%;background:var(--acc)}
@@ -44,20 +44,20 @@ main{display:grid;grid-template-columns:560px 1fr 330px;gap:14px;padding:14px 18
 .paid small{display:block;font-size:14px;color:#e8d9a0;font-weight:700;margin-top:2px}
 .none{color:var(--mut);font-size:18px;margin-top:8px}
 /* 次の締切 */
-#next table{width:100%;border-collapse:collapse;font-size:18px}
-#next td{padding:7px 4px;border-bottom:1px solid var(--line)}
+#next table{width:100%;border-collapse:collapse;font-size:15px}
+#next td{padding:5px 2px;border-bottom:1px solid var(--line)}
 #next td.r{text-align:right}
 .st{font-size:13px;padding:2px 7px;border-radius:4px;font-weight:700;white-space:nowrap}
 .st-w{background:#24324d;color:var(--mut)}.st-d{background:#123a2a;color:var(--ok)}.st-s{background:#3d3410;color:var(--gold)}
 /* 成績 */
-#score table{width:100%;border-collapse:collapse;font-size:16px}
+#score table{width:100%;border-collapse:collapse;font-size:15px}
 #score th{color:var(--mut);font-size:12px;font-weight:700;text-align:right;padding:3px 2px}
 #score th:first-child{text-align:left}
-#score td{padding:6px 2px;border-bottom:1px solid var(--line);text-align:right}
+#score td{padding:3px 2px;border-bottom:1px solid var(--line);text-align:right}
 #score td:first-child{text-align:left;font-weight:900}
 .up{color:var(--ok)}.dn{color:var(--hit)}
 #hits{margin-top:10px}
-#hits .h{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line);font-size:16px}
+#hits .h{display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line);font-size:16px}
 #hits .h{white-space:nowrap}#hits .h .pay{margin-left:auto;white-space:nowrap;color:var(--ok);font-weight:900;font-size:19px}
 .qr{display:flex;gap:12px;align-items:center;margin-top:10px;background:#0d1628;border-radius:10px;padding:10px}
 .qr .q{background:#fff;padding:5px;border-radius:6px;line-height:0}
@@ -157,18 +157,21 @@ function renderNext() {
   if (!L.length) { $("nextT").innerHTML = `<tr><td style="color:var(--mut)">${(D.races || []).length ? "今日のレースはすべて終わりました。ご視聴ありがとうございました!" : "今日のレース一覧を待っています…"}</td></tr>`; return; }
   const P = Object.fromEntries((D.picks || []).map(p => [`${p.v}-${p.r}`, p]));
   $("nextT").innerHTML = L.map(x => { const p = P[`${x.v}-${x.r}`]; const st = !x.judged ? `<span class="st st-w">判定待ち</span>` : p && p.paid.length ? `<span class="st st-s">${p.paid.join("・")}あり</span>` : p && p.free.length ? `<span class="st st-d">予想あり</span>` : p && p.ref ? `<span class="st st-d">参考あり</span>` : `<span class="st st-w">見送り</span>`;
-    return `<tr><td style="font-weight:900">${esc(x.ven)} ${x.r}R</td><td class="mono">${x.dl}</td><td class="r mono" style="color:var(--gold)">${esc(left(x.dl))}</td><td class="r">${st}</td></tr>`; }).join("");
+    const lm = YMD ? "" : Math.max(0, Math.ceil(toMin(x.dl) - nm));   // 2026-12-19: 細くしたので「あと○分」だけ
+    return `<tr><td style="font-weight:900;white-space:nowrap">${esc(x.ven)}${x.r}R</td><td class="mono">${x.dl}</td><td class="r mono" style="color:var(--gold);white-space:nowrap">${YMD ? "" : lm ? `${lm}分` : "締切"}</td><td class="r">${st}</td></tr>`; }).join("");
 }
 
 function renderScore() {
   const S = D.sum || {}, rows = [];
-  for (const k of [...PAIDC.filter(k => k === "★★"), ...FREE, ...REFC.map(x => x[1])]) { const s = S[k]; if (!s || !s.n) continue;
-    const roi = s.inv ? Math.round(s.ret / s.inv * 100) : 0, pl = s.ret - s.inv;
-    rows.push(`<tr><td>${k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:12px">参考</span>${k}` : k}</td><td class="mono">${s.hit}/${s.n}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
-  $("scoreT").innerHTML = rows.length ? `<tr><th></th><th>的中/点</th><th>収支</th><th>回収率</th></tr>` + rows.join("") : `<tr><td style="color:var(--mut);font-weight:500">結果が出たら表示します</td></tr>`;
+  /* 2026-12-19: レース数・的中レース・的中率も。有料(★★・★・◎)は目は出さず成績だけ */
+  for (const k of [...PAIDC, ...FREE, ...REFC.map(x => x[1])]) { const s = S[k]; if (!s || !s.n) continue;
+    const roi = s.inv ? Math.round(s.ret / s.inv * 100) : 0, pl = s.ret - s.inv, r = s.r || 0, rh = s.rh || 0;
+    const name = k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:11px">参考</span>${k}` : PAIDC.includes(k) ? `<span style="color:var(--gold)">${k}</span>` : k;
+    rows.push(`<tr><td>${name}</td><td class="mono">${r}</td><td class="mono">${rh}</td><td class="mono">${r ? Math.round(rh / r * 100) + "%" : "—"}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
+  $("scoreT").innerHTML = rows.length ? `<tr><th></th><th>レース</th><th>的中</th><th>的中率</th><th>収支</th><th>回収率</th></tr>` + rows.join("") : `<tr><td style="color:var(--mut);font-weight:500">結果が出たら表示します</td></tr>`;
   const H = [];
   for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit) H.push({ p, t: { ...t, cat: lab } }); if (p.paidHit) H.push({ p, t: { cat: (p.hitCats && p.hitCats.length ? p.hitCats : p.paid).join("・"), c: null, pay: p.winPay } }); }
-  $("hits").innerHTML = H.length ? `<div class="ttl" style="margin:4px 0 0"><span class="dot" style="background:var(--hit)"></span>的中</div>` + H.slice(0, 5).map(({ p, t }) => `<div class="h small"><span class="tag t-${esc(t.cat)}" style="${PAIDC.some(k => t.cat.includes(k)) ? "background:#5a4a10;color:var(--gold)" : ""}">${t.cat === "万舟" ? "万舟" : esc(t.cat)}</span>${esc(p.ven)}${p.r}R ${t.c ? boats(t.c) : boats(p.win)}<span class="pay mono">${yen(t.pay)}</span></div>`).join("") : "";
+  $("hits").innerHTML = H.length ? `<div class="ttl" style="margin:4px 0 0"><span class="dot" style="background:var(--hit)"></span>的中</div>` + H.slice(0, 3).map(({ p, t }) => `<div class="h small"><span class="tag t-${esc(t.cat)}" style="${PAIDC.some(k => t.cat.includes(k)) ? "background:#5a4a10;color:var(--gold)" : ""}">${t.cat === "万舟" ? "万舟" : esc(t.cat)}</span>${esc(p.ven)}${p.r}R ${t.c ? boats(t.c) : boats(p.win)}<span class="pay mono">${yen(t.pay)}</span></div>`).join("") : "";
 }
 
 function renderTicker() {
