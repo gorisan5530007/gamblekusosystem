@@ -634,7 +634,9 @@ async function livePublic(env, cors, ymdQ) {
     for (const k in g.paid) { const S = sum[k] ||= { n: 0, hit: 0, inv: 0, ret: 0, races: 0 }; S.races = (S.races || 0) + 1; }
     if (paidHit) for (const k in g.paid) { const cs = (st.picks || []).filter(p => `${p[1]}-${p[2]}` === `${g.v}-${g.r}` && p[9] === k).map(p => p[4]); if (cs.some(isHit)) { sum[k].hit++; sum[k].ret += cs.filter(isHit).map(payOf).reduce((a, b) => a + b, 0); } }
     for (const k in g.paid) { const cs = new Set((st.picks || []).filter(p => `${p[1]}-${p[2]}` === `${g.v}-${g.r}` && p[9] === k).map(p => p[4])); if (x && x.c) { sum[k].n += cs.size; sum[k].inv += 100 * cs.size; } }
-    out.push({ v: g.v, r: g.r, ven: g.ven, dl: g.dl, at: g.at, paid: Object.keys(g.paid), free: g.free, win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit }); }
+    /* 2026-12-19: どの有料区分が当たったか(★★と◎が別の目のとき、当たっていない★★を的中と出さないため) */
+    const hitCats = paidHit ? Object.keys(g.paid).filter(k => (st.picks || []).some(p => `${p[1]}-${p[2]}` === `${g.v}-${g.r}` && p[9] === k && isHit(p[4]))) : [];
+    out.push({ v: g.v, r: g.r, ven: g.ven, dl: g.dl, at: g.at, paid: Object.keys(g.paid), free: g.free, win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit, hitCats }); }
   /* 2026-12-19: 参考買い目(本線・抑え・狙い)を全レースに付ける。区分の目がないレースも一覧に出す */
   const REF = st.ref || {}, byK = Object.fromEntries(out.map(o => [`${o.v}-${o.r}`, o]));
   for (const k in REF) { if (byK[k]) continue; const [v, r] = k.split("-").map(Number), rc = races.find(t => t.v === v && t.r === r), x = R[k];

@@ -167,7 +167,7 @@ function renderScore() {
     rows.push(`<tr><td>${k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:12px">参考</span>${k}` : k}</td><td class="mono">${s.hit}/${s.n}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
   $("scoreT").innerHTML = rows.length ? `<tr><th></th><th>的中/点</th><th>収支</th><th>回収率</th></tr>` + rows.join("") : `<tr><td style="color:var(--mut);font-weight:500">結果が出たら表示します</td></tr>`;
   const H = [];
-  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit) H.push({ p, t: { ...t, cat: lab } }); if (p.paidHit) H.push({ p, t: { cat: p.paid.includes("★★") ? "★★" : p.paid[0], c: null, pay: p.winPay } }); }
+  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit) H.push({ p, t: { ...t, cat: lab } }); if (p.paidHit) H.push({ p, t: { cat: (p.hitCats && p.hitCats.length ? p.hitCats : p.paid).join("・"), c: null, pay: p.winPay } }); }
   $("hits").innerHTML = H.length ? `<div class="ttl" style="margin:4px 0 0"><span class="dot" style="background:var(--hit)"></span>的中</div>` + H.slice(0, 5).map(({ p, t }) => `<div class="h small"><span class="tag t-${esc(t.cat)}" style="${PAIDC.some(k => t.cat.includes(k)) ? "background:#5a4a10;color:var(--gold)" : ""}">${t.cat === "万舟" ? "万舟" : esc(t.cat)}</span>${esc(p.ven)}${p.r}R ${t.c ? boats(t.c) : boats(p.win)}<span class="pay mono">${yen(t.pay)}</span></div>`).join("") : "";
 }
 
@@ -186,7 +186,7 @@ function checkHits() {
   const cur = new Map();
   for (const p of D.picks || []) { for (const t of p.free) if (t.hit) cur.set(`${p.v}-${p.r}-${t.cat}-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R ${t.cat === "万舟" ? "万舟狙い" : t.cat} ${t.c}` });
     if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit && t.pay >= 2000) cur.set(`${p.v}-${p.r}-ref-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R 参考${lab} ${t.c}` });
-    if (p.paidHit) cur.set(`${p.v}-${p.r}-paid`, { big: `${p.paid.join("・")} 的中!`, sub: `${p.ven}${p.r}R ${yen(p.winPay)}(目はnoteで公開)` }); }
+    if (p.paidHit) cur.set(`${p.v}-${p.r}-paid`, { big: `${(p.hitCats && p.hitCats.length ? p.hitCats : p.paid).join("・")} 的中!`, sub: `${p.ven}${p.r}R ${yen(p.winPay)}(目はnoteで公開)` }); }
   if (seenHits && !RACE) for (const [k, v] of cur) if (!seenHits.has(k)) flashQ.push(v);
   seenHits = new Set(cur.keys()); showFlash();
 }
