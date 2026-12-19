@@ -200,6 +200,8 @@ function showFlash() {
 try { const q = qrcode(0, "M"); q.addData("https://note.com/gamblekusoyarou"); q.make(); $("qr").innerHTML = q.createImgTag(3, 0); } catch (e) {}
 tickClock(); setInterval(tickClock, 1000);
 load(); setInterval(load, 30000);
+/* 2026-12-19: ページを直したとき、OBSを起動し直さなくても反映されるよう、30分ごとに読み直す(速報を出している間は待つ) */
+if (!RACE && !YMD) setInterval(() => { if (!flashing) location.reload(); }, 30 * 60e3);
 </script>
 </body>
 </html>
