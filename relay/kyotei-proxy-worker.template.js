@@ -292,6 +292,7 @@ function judge(M, x, odds, boats, ori) {
     if (o > 0 && o <= 50 && pr * o >= 1.0) evx.push({ c, o, ev: pr * o, pr, rr: pr, wr: pr / (inv[c] / TI), b: false, hp: hp[c[0]] || 0, k: "期待値" }); }
   /* 2026-12-13: 買いやすいように、各区分の中をフォーメーション順(1着→2着→3着の番号順)に並べる */
   const fo = (a, b) => (a.c < b.c ? -1 : a.c > b.c ? 1 : 0);
+  G.jq = {}; for (const c in q) G.jq[c] = q[c] / Q;   // 2026-12-19: 参考買い目(本線・抑え・狙い)に使う
   return [out.sort(fo).concat(base.sort(fo), man.sort(fo), hit.sort(fo), gachi, evx.sort(fo)), ""];
 }
 
@@ -381,6 +382,16 @@ const jst = () => { const d = new Date(Date.now() + 9 * 3600e3); return { ymd: d
 /* 2026-12-06: 3連単オッズから艇ごとの1着の見込み(お金の割合) */
 function winShare(odds) { const w = {}; let T = 0; for (const c in odds) { const o = odds[c]; if (o > 0) { w[c[0]] = (w[c[0]] || 0) + 1 / o; T += 1 / o; } } for (const k in w) w[k] /= T || 1; return w; }
 
+/* 2026-12-19: 全レースの参考買い目。本線=確率の上位4点、抑え=5〜8位、狙い=残りのうち20〜300倍で確率×オッズの高い4点。
+   確率は補正後(オリ展あり)か、取れなければオッズから(市場)。検証した買い方ではないので「参考」として出す */
+function refPick(P, odds, src) {
+  const cs = Object.keys(P).filter(c => odds[c] > 0).sort((a, b) => P[b] - P[a]);
+  const h = cs.slice(0, 4), o = cs.slice(4, 8), used = new Set([...h, ...o]);
+  const n = cs.filter(c => !used.has(c) && odds[c] >= 20 && odds[c] <= 300).sort((a, b) => P[b] * odds[b] - P[a] * odds[a]).slice(0, 4);
+  const f = c => [c, odds[c]];
+  return { h: h.map(f), o: o.map(f), n: n.map(f), src };
+}
+function marketP(odds) { const P = {}; let T = 0; for (const c in odds) if (odds[c] > 0) { P[c] = 1 / odds[c]; T += P[c]; } for (const c in P) P[c] /= T; return P; }
 async function runOne(M, x, ymd, w20) {
   const nm = `${VEN[x.v] || x.v}${x.r}R`, r2 = String(x.r).padStart(2, "0"), jcd = String(x.v).padStart(2, "0");
   try {
@@ -403,7 +414,8 @@ async function runOne(M, x, ymd, w20) {
     const odds = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref));
     if (!odds) return ["retry", `${nm}: オッズを取れなかった`, null];
     let [res, why] = judge(M, x, odds, boats, ori);
-    if (res === null) return ["retry", `${nm}: ${why}`, null];
+    if (res === null) return ["retry", `${nm}: ${why}`, null, refPick(marketP(odds), odds, "市場")];
+    const rf = refPick(G.jq || marketP(odds), odds, "AI");
     /* 2026-12-06: 万舟狙いは、20分前→いまで1着艇にお金が入った(1着の見込みが1.03倍以上)目を外す(検証: 入った目83%・それ以外 約135%) */
     if (w20) { const wn = winShare(odds); res = res.filter(t => !(t.k === "万舟" && w20[t.c[0]] && (wn[t.c[0]] || 0) / w20[t.c[0]] >= 1.03)); }
     /* 2026-12-09b: 外れやすい条件(検証_外れる要素を探す)。買い目は変えず、印として残す */
@@ -415,7 +427,7 @@ async function runOne(M, x, ymd, w20) {
         if (t1 === "差され型") f.push("1差され");
         t.ng = f.join("/"); } }
     const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length, nm2 = res.filter(t => t.k === "万舟").length, nh = res.filter(t => t.k === "◎").length, ng2 = res.filter(t => t.k === "ガチ").length, ne2 = res.filter(t => t.k === "期待値").length;
-    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点・期待値${ne2}点)`, res];
+    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点・期待値${ne2}点)`, res, rf];
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
 }
 
@@ -558,14 +570,18 @@ async function tick(env) {
     if (!G.ven[v]) G.ven[v] = await KV.get(`d:${now.ymd}:${v}`, "json");
     const x = (G.ven[v] || []).find(t => t.r === r); if (!x) { st.done[k] = 2; changed = true; continue; }
     const ea = early(q);
-    let [s, msg, res] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k]);
+    let [s, msg, res, rf] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k]);
     if (ea && !(s === "done" && res)) continue;   // 2026-12-16: 早めの試しでそろっていなければ、10分前まで何もしない(回数にも数えない)
     /* 2026-12-06: 2回目(5分前)に初めて出る万舟狙いは成績が悪い(検証73%)ので出さない */
     if (res && sg === 1) res = res.filter(t => t.k !== "万舟");
     G.tries[tk] = (G.tries[tk] || 0) + 1;
     const last = sg === 0 ? dl - now.min < 3 : dl - now.min < 1.5;
     if (s === "done" || G.tries[tk] >= 8 || last) {
-      st.done[k] = 2; changed = true;   /* 2026-12-08: 2回目(5分前)の判定はやめて、パソコン(note)と同じ10分前の1回だけにする(5分前に初めて出た目は成績が悪かったため) */
+      st.done[k] = 2; changed = true;
+      /* 2026-12-19: 参考買い目(全レース)。オッズが取れていなければここで1回だけ取る */
+      st.ref = st.ref || {};
+      if (!st.ref[k]) { if (!rf) { try { const od = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index")); if (od) rf = refPick(marketP(od), od, "市場"); } catch (e) {} }
+        if (rf) st.ref[k] = { ...rf, at: now.hm }; }   /* 2026-12-08: 2回目(5分前)の判定はやめて、パソコン(note)と同じ10分前の1回だけにする(5分前に初めて出た目は成績が悪かったため) */
       const lab = sg === 0 ? "" : "(2回目)"; st.log.push(`${now.hm} ${msg}${lab}`); st.log = st.log.slice(-200);
       /* 2026-12-09: 1号艇の1コース型・2号艇の2コース型(枠なり前提。パソコンが digest の e.ty で送る) */
       const ty = (() => { const e1 = x.e.find(b => b.lane === 1), e2 = x.e.find(b => b.lane === 2); return `${((e1 && e1.ty) || [])[0] || ""}|${((e2 && e2.ty) || [])[1] || ""}`; })();
@@ -619,6 +635,13 @@ async function livePublic(env, cors, ymdQ) {
     if (paidHit) for (const k in g.paid) { const cs = (st.picks || []).filter(p => `${p[1]}-${p[2]}` === `${g.v}-${g.r}` && p[9] === k).map(p => p[4]); if (cs.some(isHit)) { sum[k].hit++; sum[k].ret += cs.filter(isHit).map(payOf).reduce((a, b) => a + b, 0); } }
     for (const k in g.paid) { const cs = new Set((st.picks || []).filter(p => `${p[1]}-${p[2]}` === `${g.v}-${g.r}` && p[9] === k).map(p => p[4])); if (x && x.c) { sum[k].n += cs.size; sum[k].inv += 100 * cs.size; } }
     out.push({ v: g.v, r: g.r, ven: g.ven, dl: g.dl, at: g.at, paid: Object.keys(g.paid), free: g.free, win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit }); }
+  /* 2026-12-19: 参考買い目(本線・抑え・狙い)を全レースに付ける。区分の目がないレースも一覧に出す */
+  const REF = st.ref || {}, byK = Object.fromEntries(out.map(o => [`${o.v}-${o.r}`, o]));
+  for (const k in REF) { if (byK[k]) continue; const [v, r] = k.split("-").map(Number), rc = races.find(t => t.v === v && t.r === r), x = R[k];
+    byK[k] = { v, r, ven: VEN[v], dl: rc ? rc.dl : "", at: REF[k].at, paid: [], free: [], win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit: null }; out.push(byK[k]); }
+  for (const k in REF) { const o = byK[k], x = R[k], f = REF[k], hitOf = c => x && x.c ? (x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0) : null;
+    const mk = (lab, L) => L.map(([c, od]) => { const p = hitOf(c); const S = sum[lab] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (p !== null) { S.n++; S.inv += 100; S.ret += p; if (p > 0) S.hit++; } return { c, o: od, hit: p === null ? null : p > 0, pay: p || 0 }; });
+    o.ref = { src: f.src, h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n) }; }
   out.sort((a, b) => (a.dl < b.dl ? 1 : a.dl > b.dl ? -1 : 0));
   const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum });
   await cache.put(ckey, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=20" } }));

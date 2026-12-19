@@ -31,6 +31,7 @@ main{display:grid;grid-template-columns:560px 1fr 330px;gap:14px;padding:14px 18
 #latest .cd{font-size:20px;color:var(--gold);font-weight:700;margin:2px 0 10px}
 .cat{margin:8px 0 4px;font-size:16px;font-weight:900;display:flex;align-items:center;gap:8px}
 .tag{font-size:13px;padding:2px 8px;border-radius:4px;font-weight:900}
+.t-本線{background:#2a4a6a}.t-抑え{background:#33405a}.t-狙い{background:#6a4a1e}.ref{margin-top:10px;border-top:1px dashed var(--line);padding-top:6px}.ref .cb{padding:2px 4px;gap:2px}.ref .boat{width:20px;height:20px;font-size:13px;border-radius:3px}.ref .o{font-size:11px;margin-left:2px}
 .t-基本{background:#1e5d8c}.t-万舟{background:#8c3a1e}.t-ガチ{background:#3a5a2a}.t-期待値{background:#5b3a8c}
 .combos{display:flex;flex-wrap:wrap;gap:8px}
 .cb{display:flex;align-items:center;gap:6px;background:#0d1628;border:1px solid var(--line);border-radius:8px;padding:5px 9px}
@@ -100,6 +101,7 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 const RELAY = "https://kyotei-proxy.gorisan5530007.workers.dev/?live=1";
 const Q = new URLSearchParams(location.search), YMD = Q.get("ymd"), RACE = Q.get("race");   // ?race=24-3 でそのレースを大きく出す(的中ポストの切り抜き用)   // ?ymd=20261214 で過去の日を表示(確認用)
 const FREE = ["基本", "万舟", "ガチ", "期待値"], PAIDC = ["★★", "★", "◎"];
+const REFC = [["h", "本線"], ["o", "抑え"], ["n", "狙い"]];   // 2026-12-19: 全レースの参考買い目
 let D = null, seenHits = null, flashQ = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -137,11 +139,13 @@ function renderLatest() {
     h += `<div class="cat"><span class="tag t-${cat}">${cat === "万舟" ? "万舟狙い" : cat}</span><span style="color:var(--mut);font-size:13px">${L.length}点</span></div><div class="combos">` +
       L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--ok)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`; }
   if (p.paid.length) h += `<div class="paid">${p.paid.map(esc).join("・")} あり → noteで公開中<small>目は有料noteで(締切前に追記しています)</small></div>`;
-  if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
+  if (p.ref) { h += `<div class="ref"><div class="cat" style="margin-top:0"><span style="font-size:14px">参考買い目</span><span style="color:var(--mut);font-size:12px">${p.ref.src === "AI" ? "AIの確率順" : "オッズの人気順(オリ展なし)"}・検証前の目安</span></div>` +
+      REFC.map(([k, lab]) => { const L = p.ref[k] || []; return L.length ? `<div style="display:flex;align-items:center;gap:5px;margin:3px 0;flex-wrap:wrap"><span class="tag t-${lab}" style="min-width:40px;text-align:center">${lab}</span>` + L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}</span>${t.hit ? `<b style="color:var(--ok);font-size:13px">${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>` : ""; }).join("") + `</div>`; }
+  else if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
   const prev = RACE ? [] : (D.picks || []).slice(1, 4);   // 2026-12-16: ひとつ前も買い目は全部(折り返して出す)
   if (prev.length) h += `<div class="ttl" style="margin-top:14px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
     const f = FREE.map(cat => { const L = q.free.filter(t => t.cat === cat); return L.length ? `<span class="tag t-${cat}" style="font-size:11px">${cat === "万舟" ? "万舟" : cat}</span>` + L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : ""; }).join("");
-    return `<div class="small" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px"><b style="min-width:80px">${esc(q.ven)}${q.r}R</b>${f || (q.paid.length ? "" : `<span style="color:var(--mut)">見送り</span>`)}${q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり→note</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}</span>` : ""}</div>`; }).join("");
+    return `<div class="small" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px"><b style="min-width:80px">${esc(q.ven)}${q.r}R</b>${f || (q.paid.length ? "" : q.ref && q.ref.h.length ? `<span class="tag t-本線" style="font-size:11px">本線</span>` + q.ref.h.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : `<span style="color:var(--mut)">見送り</span>`)}${q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり→note</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}</span>` : ""}</div>`; }).join("");
   $("latestBody").innerHTML = h;
   $("latestBody").className = "";
   const card = $("latest"); card.classList.remove("dense"); if (card.scrollHeight > card.clientHeight + 2) card.classList.add("dense");
@@ -152,25 +156,26 @@ function renderNext() {
   const L = (D.races || []).filter(x => x.m > nm - 0.5).sort((a, b) => a.m - b.m).slice(0, 12);
   if (!L.length) { $("nextT").innerHTML = `<tr><td style="color:var(--mut)">${(D.races || []).length ? "今日のレースはすべて終わりました。ご視聴ありがとうございました!" : "今日のレース一覧を待っています…"}</td></tr>`; return; }
   const P = Object.fromEntries((D.picks || []).map(p => [`${p.v}-${p.r}`, p]));
-  $("nextT").innerHTML = L.map(x => { const p = P[`${x.v}-${x.r}`]; const st = !x.judged ? `<span class="st st-w">判定待ち</span>` : p && p.paid.length ? `<span class="st st-s">${p.paid.join("・")}あり</span>` : p && p.free.length ? `<span class="st st-d">予想あり</span>` : `<span class="st st-w">見送り</span>`;
+  $("nextT").innerHTML = L.map(x => { const p = P[`${x.v}-${x.r}`]; const st = !x.judged ? `<span class="st st-w">判定待ち</span>` : p && p.paid.length ? `<span class="st st-s">${p.paid.join("・")}あり</span>` : p && p.free.length ? `<span class="st st-d">予想あり</span>` : p && p.ref ? `<span class="st st-d">参考あり</span>` : `<span class="st st-w">見送り</span>`;
     return `<tr><td style="font-weight:900">${esc(x.ven)} ${x.r}R</td><td class="mono">${x.dl}</td><td class="r mono" style="color:var(--gold)">${esc(left(x.dl))}</td><td class="r">${st}</td></tr>`; }).join("");
 }
 
 function renderScore() {
   const S = D.sum || {}, rows = [];
-  for (const k of [...PAIDC.filter(k => k === "★★"), ...FREE]) { const s = S[k]; if (!s || !s.n) continue;
+  for (const k of [...PAIDC.filter(k => k === "★★"), ...FREE, ...REFC.map(x => x[1])]) { const s = S[k]; if (!s || !s.n) continue;
     const roi = s.inv ? Math.round(s.ret / s.inv * 100) : 0, pl = s.ret - s.inv;
-    rows.push(`<tr><td>${k === "万舟" ? "万舟狙い" : k}</td><td class="mono">${s.hit}/${s.n}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
+    rows.push(`<tr><td>${k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:12px">参考</span>${k}` : k}</td><td class="mono">${s.hit}/${s.n}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
   $("scoreT").innerHTML = rows.length ? `<tr><th></th><th>的中/点</th><th>収支</th><th>回収率</th></tr>` + rows.join("") : `<tr><td style="color:var(--mut);font-weight:500">結果が出たら表示します</td></tr>`;
   const H = [];
-  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.paidHit) H.push({ p, t: { cat: p.paid.includes("★★") ? "★★" : p.paid[0], c: null, pay: p.winPay } }); }
+  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit) H.push({ p, t: { ...t, cat: lab } }); if (p.paidHit) H.push({ p, t: { cat: p.paid.includes("★★") ? "★★" : p.paid[0], c: null, pay: p.winPay } }); }
   $("hits").innerHTML = H.length ? `<div class="ttl" style="margin:4px 0 0"><span class="dot" style="background:var(--hit)"></span>的中</div>` + H.slice(0, 5).map(({ p, t }) => `<div class="h small"><span class="tag t-${esc(t.cat)}" style="${PAIDC.some(k => t.cat.includes(k)) ? "background:#5a4a10;color:var(--gold)" : ""}">${t.cat === "万舟" ? "万舟" : esc(t.cat)}</span>${esc(p.ven)}${p.r}R ${t.c ? boats(t.c) : boats(p.win)}<span class="pay mono">${yen(t.pay)}</span></div>`).join("") : "";
 }
 
 function renderTicker() {
   const items = (D.picks || []).slice(0, 12).map(p => {
     const f = FREE.map(cat => { const L = p.free.filter(t => t.cat === cat); return L.length ? `${cat === "万舟" ? "万舟狙い" : cat} ${L.map(t => t.c).join(" / ")}` : ""; }).filter(Boolean).join("　");
-    return `<span>【${esc(p.ven)}${p.r}R 締切${p.dl}】${esc(f || "見送り")}${p.paid.length ? `　<b style="color:var(--gold)">${p.paid.join("・")}あり→note</b>` : ""}${p.win ? `　結果 ${p.win}` : ""}</span>`; });
+    const rf = p.ref && p.ref.h.length ? `参考 本線 ${p.ref.h.map(t => t.c).join(" / ")}` : "";
+    return `<span>【${esc(p.ven)}${p.r}R 締切${p.dl}】${esc([f, rf].filter(Boolean).join("　") || "見送り")}${p.paid.length ? `　<b style="color:var(--gold)">${p.paid.join("・")}あり→note</b>` : ""}${p.win ? `　結果 ${p.win}` : ""}</span>`; });
   items.push(`<span style="color:var(--mut)">AIの予想です。オッズは判定した時点の数字で、締切までに変わります。舟券は自己責任でお願いします。</span>`);
   const html = items.join("");
   if ($("ticker").dataset.h !== html) { $("ticker").dataset.h = html; $("ticker").innerHTML = html; }
@@ -180,6 +185,7 @@ function renderTicker() {
 function checkHits() {
   const cur = new Map();
   for (const p of D.picks || []) { for (const t of p.free) if (t.hit) cur.set(`${p.v}-${p.r}-${t.cat}-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R ${t.cat === "万舟" ? "万舟狙い" : t.cat} ${t.c}` });
+    if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit && t.pay >= 2000) cur.set(`${p.v}-${p.r}-ref-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R 参考${lab} ${t.c}` });
     if (p.paidHit) cur.set(`${p.v}-${p.r}-paid`, { big: `${p.paid.join("・")} 的中!`, sub: `${p.ven}${p.r}R ${yen(p.winPay)}(目はnoteで公開)` }); }
   if (seenHits && !RACE) for (const [k, v] of cur) if (!seenHits.has(k)) flashQ.push(v);
   seenHits = new Set(cur.keys()); showFlash();
