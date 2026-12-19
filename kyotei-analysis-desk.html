@@ -3346,7 +3346,7 @@ function renderEdgeBox(){
   let rateTri=null; try{ const crsNow=[1,2,3,4,5,6].map(i=>parseInt((document.getElementById("crs"+i)||{}).value)||i); const rp=ratingPlain(crsNow);
     if(rp){ rateTri={}; keys.forEach(c=>{ const [a,b,d]=c.split("-").map(n=>+n-1); rateTri[c]=plTri(rp.str,a,b,d); }); } }catch(e){}
   REC.forEach(x=>{ x.rr=rateTri?rateTri[x.c]/(inv[x.c]/T):null; x.agree=x.rr!=null&&x.rr>=AGREE_RR; });
-  REC.sort((a,b)=>(b.agree-a.agree)||(a.o-b.o));
+  REC.sort((a,b)=>(b.agree-a.agree)||(a.c<b.c?-1:a.c>b.c?1:0));   /*FO2*/
   const recSet=new Set(REC.map(x=>x.c)), agSet=new Set(REC.filter(x=>x.agree).map(x=>x.c)), star=c=>agSet.has(c)?"★★":(recSet.has(c)?"★":"");
   let HIT=null;
   if(useOri){ let cum=0,cov=0; const L=[];
@@ -3376,7 +3376,7 @@ function renderEdgeBox(){
         +`<div style="margin:6px 0 2px;font-size:12px"><b>基本の買い目(割安度${thR}以上・${omax}倍以下)</b> <span style="color:var(--faint)">★・◎とは別の条件。検証の回収率 約98〜100%</span></div>`
         +(triC.length?triC.slice().sort((a,b)=>a.c<b.c?-1:a.c>b.c?1:0).map(x=>`<b style="font-size:15px">${star(x.c)}${x.c}</b> <span style="color:var(--faint)">${x.o}倍・割安度${x.r.toFixed(2)}</span>`).join("<br>")+`<br><span style="font-size:12px">各100円で${triC.length}点 = ${triC.length*100}円</span>`:"<b>このレースは買い目なし</b>(見送り)")
         +`<div style="color:var(--faint);font-size:12px;margin-top:4px">検証: 23場・約5万レース(2025/9〜2026/10、係数は前半と後半を入れ替えて推定)で、この基準の回収率は約98〜100%(90%区間 およそ94〜105%)。100%を超えるとはまだ確定していません。確定オッズで判定した値なので、締切直前のオッズで割安度が${thR}を下回った目は外してください。</div></div>`
-      :`<div>3連単の候補(割安度${thR}以上・${omax}倍以下): <b>${triC.length?triC.slice(0,8).map(x=>`${x.c}(${x.o}倍)`).join(" / "):"なし"}</b>${triC.length>8?` ほか${triC.length-8}点`:""}</div>`
+      :`<div>3連単の候補(割安度${thR}以上・${omax}倍以下): <b>${triC.length?triC.slice(0,8).sort((a,b)=>String(a.c)<String(b.c)?-1:String(a.c)>String(b.c)?1:0).map(x=>`${x.c}(${x.o}倍)`).join(" / "):"なし"}</b>${triC.length>8?` ほか${triC.length-8}点`:""}</div>`
         +`<div style="color:var(--faint);font-size:12px;margin-top:4px">${oriWhy()}そのため、オリ展なしのモデルです(検証では回収率 約90〜98%)。</div>`)
     +`<div style="color:var(--faint);font-size:12px;margin-top:4px">追跡の結果は kyotei-edge-track.html で確認できます。</div>`;
   el.style.display=""; el.innerHTML=h;
@@ -4244,7 +4244,7 @@ function resRender(){
   const shown=rows.slice(0,resShow);
   document.getElementById("resTbl").innerHTML=shown.map(g=>{
     const t=String(g.ty||"").split("|"), mk=[]; if(t[0]==="差され型") mk.push("1差"); else if(t[0]==="捲られ型") mk.push("1捲"); if(t[1]==="差し上手") mk.push("2差◯"); else if(t[1]==="差し下手") mk.push("2差✕");
-    const cb=g.L.map(x=>`<span class="cb${x.res==="的中"?" h":x.res==="はずれ"?" x":""}"${x.ng?` title="外し:${esc(x.ng)}"`:""}>${esc(x.c)}<small>${x.o?(+x.o).toFixed(1):""}</small>${x.ng?`<sup>外</sup>`:""}</span>`).join("");
+    const cb=g.L.slice().sort((a,b)=>String(a.c)<String(b.c)?-1:String(a.c)>String(b.c)?1:0).map(x=>`<span class="cb${x.res==="的中"?" h":x.res==="はずれ"?" x":""}"${x.ng?` title="外し:${esc(x.ng)}"`:""}>${esc(x.c)}<small>${x.o?(+x.o).toFixed(1):""}</small>${x.ng?`<sup>外</sup>`:""}</span>`).join("");
     const r=g.st==="hit"?`<b class="pos">的中<br>${g.pay.toLocaleString()}円</b>`:g.st==="pre"?`<span style="color:#F2C14E">締切前</span>`:g.st==="wait"?`<span style="color:var(--faint)">結果待ち</span>`:`<span style="color:var(--faint)">${esc(g.win)}</span>`;
     return `<tr${g.st==="hit"?' class="hit"':""}><td class="t">${esc(g.dl)}<small><a href="#" style="color:inherit" onclick="pickTimeline(${+g.v},${+g.r});return false">${esc(g.ven)}${+g.r}R</a></small><span class="kc">${esc(cn(g.cat))}</span><button type="button" class="buy${resBought()[g.dl+"|"+g.v+"|"+g.r+"|"+g.cat]?" on":""}" onclick="resBuy('${esc(g.dl+"|"+g.v+"|"+g.r+"|"+g.cat)}',this)">${resBought()[g.dl+"|"+g.v+"|"+g.r+"|"+g.cat]?"買った✓":"買った?"}</button>${mk.length?`<small>${mk.join(" ")}</small>`:""}</td><td class="c">${cb}</td><td class="r">${r}</td></tr>`; }).join("")||(nAll?`<tr><td class="hint">該当なし</td></tr>`:"");
   const mb=document.getElementById("resMoreBtn"), rest=rows.length-shown.length;
@@ -4285,7 +4285,7 @@ function scanRender(){
   if(!rows.length){ el.innerHTML=`<span class="hint" style="font-size:12px">${only?"買い目が出たレースはまだありません":"まだ取得していません"}</span>`; return; }
   el.innerHTML=rows.map(r=>{
     const aa=(r.rec||[]).filter(y=>y.agree), st=(r.rec||[]).filter(y=>!y.agree), hit=r.hit&&r.hit.ok?r.hit.list:[];
-    const grp=(lab,cls,L,extra)=>L.length?`<div class="sc-g"><span class="tag ${cls}">${lab}</span>${L.map(y=>`<span class="sc-t">${tkHtml(y.c,1)}<span class="o">${y.o}倍</span></span>`).join("")}${extra||""}</div>`:"";
+    const grp=(lab,cls,L,extra)=>L.length?`<div class="sc-g"><span class="tag ${cls}">${lab}</span>${L.slice().sort((a,b)=>String(a.c)<String(b.c)?-1:String(a.c)>String(b.c)?1:0).map(y=>`<span class="sc-t">${tkHtml(y.c,1)}<span class="o">${y.o}倍</span></span>`).join("")}${extra||""}</div>`:"";
     const state=r.error?r.error:(r.useOri?"オリ展あり":("オリ展なし"+(r.ori?"("+r.ori+")":"")));
     const body=grp("★★","aa",aa)+grp("◎","hit",hit,hit.length?`<span class="m">当たる確率 約${Math.round(r.hit.cov*100)}%</span>`:"")+grp("★","rec",st);
     return `<div class="sc-row"><button class="sc-race" onclick="pickTimeline(${r.v},${r.r})"><b>${r.dl}</b>${VENMAP[r.v]} ${r.r}R</button>`
@@ -4730,7 +4730,7 @@ function verdictTopHtml(E){
   if(!E.useOri){
     return `<div class="vd-head"><div class="vd-race">${race}</div><div class="vd-call">判定できません(オリ展なし)</div>`
       +`<div class="vd-sub">${oriWhy()}★★・◎・★・基本の買い目は出せません。</div></div>`
-      +`<div class="vd-note">参考: オリ展なしのモデルの3連単候補(検証の回収率 約90〜98%) ${E.triC.length?E.triC.slice(0,6).map(x=>tkHtml(x.c,1)).join(" "):"なし"}</div>`
+      +`<div class="vd-note">参考: オリ展なしのモデルの3連単候補(検証の回収率 約90〜98%) ${E.triC.length?E.triC.slice(0,6).sort((a,b)=>String(a.c)<String(b.c)?-1:String(a.c)>String(b.c)?1:0).map(x=>tkHtml(x.c,1)).join(" "):"なし"}</div>`
       +p1Html();
   }
   const REC=E.REC||[], aa=REC.filter(x=>x.agree), st=REC.filter(x=>!x.agree), H=E.HIT, hit=H&&H.ok?H.list:[];
