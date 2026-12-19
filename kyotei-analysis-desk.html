@@ -333,6 +333,9 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
     <label class="ck"><input type="checkbox" id="resRm" checked onchange="resSaveOn();resRender()"> 万舟狙い</label>
     <label class="ck"><input type="checkbox" id="resRg" checked onchange="resSaveOn();resRender()"> ガチ</label>
     <label class="ck"><input type="checkbox" id="resRx" checked onchange="resSaveOn();resRender()"> 期待値</label>
+    <label class="ck"><input type="checkbox" id="resRf1" checked onchange="resSaveOn();resRender()"> 参考 本線</label>
+    <label class="ck"><input type="checkbox" id="resRf2" checked onchange="resSaveOn();resRender()"> 参考 抑え</label>
+    <label class="ck"><input type="checkbox" id="resRf3" checked onchange="resSaveOn();resRender()"> 参考 狙い</label>
     <label class="ck"><input type="checkbox" id="resRt" onchange="resSaveOn();resRender()"> 基本→単勝</label>
     <label class="ck"><input type="checkbox" id="resRn" onchange="resSaveOn();resRender()"> 基本→2連単</label>
     <label class="ck"><input type="checkbox" id="resRe" onchange="resSaveOn();resRender()"> 期待値→単勝</label>
@@ -4187,8 +4190,8 @@ async function resLoad(){
   catch(e){ m.textContent="取れませんでした: "+e.message; m.className="msg err"; }
 }
 /* 2026-12-11b: 見やすく — 集計は表、同じレース・区分の目は1行、最新12件から */
-const RES_IDS={"★★":"resR2","★":"resR1","◎":"resRh","基本":"resRb","万舟":"resRm","ガチ":"resRg","期待値":"resRx","基本→単勝":"resRt","基本→2連単":"resRn","期待値1.0→単勝":"resRe","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"resRe2"};
-const RES_SHORT={"期待値1.0→単勝":"期待値→単勝","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"期待値→単勝(2〜4号艇)","万舟":"万舟狙い"};
+const RES_IDS={"★★":"resR2","★":"resR1","◎":"resRh","基本":"resRb","万舟":"resRm","ガチ":"resRg","期待値":"resRx","本線":"resRf1","抑え":"resRf2","狙い":"resRf3","基本→単勝":"resRt","基本→2連単":"resRn","期待値1.0→単勝":"resRe","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"resRe2"};
+const RES_SHORT={"本線":"参考 本線","抑え":"参考 抑え","狙い":"参考 狙い","期待値1.0→単勝":"期待値→単勝","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"期待値→単勝(2〜4号艇)","万舟":"万舟狙い"};
 let resShow=12, resMode="all", resModes=new Set();   /* 2026-12-15: 的中・はずれ・締切前・結果待ちは複数選べる(何も選んでいなければ全部) */
 (function(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiResOn")||"null"); if(o) Object.entries(RES_IDS).forEach(([c,id])=>{ const e=document.getElementById(id); if(e&&c in o) e.checked=!!o[c]; }); }catch(e){} })();
 function resSaveOn(){ try{ const o={}; Object.entries(RES_IDS).forEach(([c,id])=>{ o[c]=document.getElementById(id).checked; }); localStorage.setItem("kyoteiResOn",JSON.stringify(o)); }catch(e){} resShow=12; }
@@ -4209,15 +4212,16 @@ function resRender(){
   const pct=(r,i)=>i?Math.round(r/i*100)+"%":"—";
   /* 集計の表 */
   const S=Object.entries(RES.sum||{}).filter(([c])=>on[c]);
-  const tot=S.reduce((a,[,X])=>({n:a.n+X.n,hit:a.hit+X.hit,inv:a.inv+X.inv,ret:a.ret+X.ret,wait:a.wait+(X.wait||0)}),{n:0,hit:0,inv:0,ret:0,wait:0});
+  const REFC=new Set(["本線","抑え","狙い"]);   /* 2026-12-19: 参考買い目は合計に入れない(全レースに出るため) */
+  const tot=S.filter(([c])=>!REFC.has(c)).reduce((a,[,X])=>({n:a.n+X.n,hit:a.hit+X.hit,inv:a.inv+X.inv,ret:a.ret+X.ret,wait:a.wait+(X.wait||0)}),{n:0,hit:0,inv:0,ret:0,wait:0});
   /* 2026-12-13: レース数と的中率(結果が出たレースのうち、1点でも当たったレースの割合) */
   const RC={}; (RES.rows||[]).forEach(x=>{ const o=RC[x.cat]||(RC[x.cat]={d:new Set(),h:new Set(),w:new Set()}), k=x.dl+"|"+x.v+"|"+x.r;
     if(x.res==="的中"||x.res==="はずれ"){ o.d.add(k); if(x.res==="的中") o.h.add(k); } else o.w.add(k); });
   const rc=c=>{ const o=RC[c]; return o?{r:o.d.size,rh:o.h.size,rw:[...o.w].filter(k=>!o.d.has(k)).length}:{r:0,rh:0,rw:0}; };
   S.forEach(([c,X])=>Object.assign(X,rc(c)));
-  tot.r=S.reduce((a,[,X])=>a+X.r,0); tot.rh=S.reduce((a,[,X])=>a+X.rh,0); tot.rw=S.reduce((a,[,X])=>a+X.rw,0);
+  const S0=S.filter(([c])=>!REFC.has(c)); tot.r=S0.reduce((a,[,X])=>a+X.r,0); tot.rh=S0.reduce((a,[,X])=>a+X.rh,0); tot.rw=S0.reduce((a,[,X])=>a+X.rw,0);
   const tr=(name,X,cls)=>{ const pl=X.ret-X.inv; return `<tr${cls?` class="${cls}"`:""}><td>${name}</td><td>${X.r}${X.rw?`<small style="color:var(--faint)"> 待${X.rw}</small>`:""}</td><td>${X.rh}</td><td>${X.r?Math.round(X.rh/X.r*100)+"%":"—"}</td><td>${X.n}</td><td class="pl ${pl>=0?"pos":"neg"}">${X.inv?yen(pl):"—"}</td><td>${pct(X.ret,X.inv)}</td></tr>`; };
-  document.getElementById("resSum").innerHTML=S.length?`<table class="rsum"><tr><th>区分</th><th>レース</th><th>的中</th><th>的中率</th><th>点</th><th>収支(円)</th><th>回収率</th></tr>${S.map(([c,X])=>tr(esc(cn(c)),X)).join("")}${S.length>1?tr("合計",tot,"tot"):""}</table><div class="hint" style="margin-top:2px">レース・的中・的中率はレース単位(結果が出たレースのうち当たったレース)。点・収支・回収率は1点100円。合計のレース数は区分ごとの合計(同じレースが2区分なら2)</div>`:`<div class="hint">まだ通知した目はありません</div>`;
+  document.getElementById("resSum").innerHTML=S.length?`<table class="rsum"><tr><th>区分</th><th>レース</th><th>的中</th><th>的中率</th><th>点</th><th>収支(円)</th><th>回収率</th></tr>${S.map(([c,X])=>tr(esc(cn(c)),X)).join("")}${S0.length>1?tr("合計(参考を除く)",tot,"tot"):""}</table><div class="hint" style="margin-top:2px">レース・的中・的中率はレース単位(結果が出たレースのうち当たったレース)。点・収支・回収率は1点100円。合計のレース数は区分ごとの合計(同じレースが2区分なら2)</div>`:`<div class="hint">まだ通知した目はありません</div>`;
   /* 2026-12-12: 実際に買った分(「買った」を押したレース・区分の目を1点100円で) */
   { const BB=resBought(), Gb=new Map(); (RES.rows||[]).forEach(x=>{ const k=x.dl+"|"+x.v+"|"+x.r+"|"+x.cat; if(BB[k]){ (Gb.get(k)||Gb.set(k,[]).get(k)).push(x); } });
     let n=0,hit=0,inv=0,ret=0,wait=0; Gb.forEach(L=>L.forEach(x=>{ if(x.res==="的中"||x.res==="はずれ"){ n++; inv+=100; if(x.res==="的中"){ hit++; ret+=(+x.pay||0); } } else wait++; }));

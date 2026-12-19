@@ -450,9 +450,10 @@ function parseResult(html) {
   return out;
 }
 async function resultsTick(KV, now) {
-  const st = await KV.get(`st:${now.ymd}`, "json"); if (!st || !st.picks || !st.picks.length) return 0;
+  const st = await KV.get(`st:${now.ymd}`, "json"); if (!st || ((!st.picks || !st.picks.length) && !st.ref)) return 0;
   const R = (await KV.get(`res:${now.ymd}`, "json")) || {}, races = {};
-  for (const p of st.picks) races[`${p[1]}-${p[2]}`] = p[3];
+  for (const p of st.picks || []) races[`${p[1]}-${p[2]}`] = p[3];
+  for (const k in (st.ref || {})) if (!races[k] && st.ref[k].dl) races[k] = st.ref[k].dl;   // 2026-12-19: 参考買い目だけのレースも結果を取る
   let n = 0, ch = false;
   for (const [k, dlS] of Object.entries(races).sort((a, b) => (a[1] < b[1] ? -1 : 1))) {
     if (R[k] && (R[k].ver === 2 || R[k].none)) continue; const [h, m] = dlS.split(":").map(Number), dl = h * 60 + m;   // ver2より前の結果は単勝・2連単がないので取り直す
@@ -486,6 +487,15 @@ function joinResults(st, R) {
       if (res !== "待ち" && res !== "結果なし") { T.n++; T.inv += 100; T.ret += pay; if (res === "的中") T.hit++; }
     }
   }
+  /* 2026-12-19: 参考買い目(本線・抑え・狙い)。全レース */
+  for (const k in (st.ref || {})) { const f = st.ref[k], [v, r] = k.split("-").map(Number), x = R[k];
+    const dlS = ((st.picks || []).find(p => p[1] === v && p[2] === r) || [])[3] || f.dl || "";
+    for (const [key, cat] of [["h", "本線"], ["o", "抑え"], ["n", "狙い"]]) for (const [c, o] of f[key] || []) {
+      let res = "待ち", pay = 0;
+      if (x) { if (x.c === c) { res = "的中"; pay = x.pay; } else if (x.c2 === c) { res = "的中"; pay = x.pay2; } else if (!x.c) res = "結果なし"; else res = "はずれ"; }
+      rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c, o, ev: null, at: f.at, res, pay, win: x && x.c ? x.c : null, ty: "", ng: null, src: f.src });
+      const S = sum[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
+      if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; } } }
   /* 2026-12-04: 基本の買い目が出た目を、単勝(1着の艇)・2連単(1着-2着)で買ったら。同じレースで同じ券は1回だけ */
   const seenB = new Set();
   for (const p of st.picks || []) {
@@ -581,7 +591,7 @@ async function tick(env) {
       /* 2026-12-19: 参考買い目(全レース)。オッズが取れていなければここで1回だけ取る */
       st.ref = st.ref || {};
       if (!st.ref[k]) { if (!rf) { try { const od = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index")); if (od) rf = refPick(marketP(od), od, "市場"); } catch (e) {} }
-        if (rf) st.ref[k] = { ...rf, at: now.hm }; }   /* 2026-12-08: 2回目(5分前)の判定はやめて、パソコン(note)と同じ10分前の1回だけにする(5分前に初めて出た目は成績が悪かったため) */
+        if (rf) st.ref[k] = { ...rf, at: now.hm, dl: dlS }; }   /* 2026-12-08: 2回目(5分前)の判定はやめて、パソコン(note)と同じ10分前の1回だけにする(5分前に初めて出た目は成績が悪かったため) */
       const lab = sg === 0 ? "" : "(2回目)"; st.log.push(`${now.hm} ${msg}${lab}`); st.log = st.log.slice(-200);
       /* 2026-12-09: 1号艇の1コース型・2号艇の2コース型(枠なり前提。パソコンが digest の e.ty で送る) */
       const ty = (() => { const e1 = x.e.find(b => b.lane === 1), e2 = x.e.find(b => b.lane === 2); return `${((e1 && e1.ty) || [])[0] || ""}|${((e2 && e2.ty) || [])[1] || ""}`; })();
