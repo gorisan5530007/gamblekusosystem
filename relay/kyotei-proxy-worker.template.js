@@ -491,8 +491,17 @@ async function resultsTick(KV, now) {
     try { const x = parseResult(await getText(`https://www.boatrace.jp/owpc/pc/race/raceresult?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index"));
       if (x) { R[k] = x; ch = true; } else if (now.min > dl + 90) { R[k] = { c: null, pay: 0, none: 1 }; ch = true; } } catch (e) {}
   }
-  if (ch) await KV.put(`res:${now.ymd}`, JSON.stringify(R), { expirationTtl: 7 * 86400 });
+  if (ch) { await KV.put(`res:${now.ymd}`, JSON.stringify(R), { expirationTtl: 7 * 86400 });
+    try { await archiveDay(KV, now.ymd, st, R); } catch (e) {} }
   return n;
+}
+/* 2026-12-20: 成績を消さずに残す(arc:日付・期限なし)。st・res・w20 は数日で消えるので、結果が入るたびに
+   その日の買い目・参考買い目・結果・20分前の1着の見込みをまとめて上書きで残す(最後の結果のあとが1日の完成版)。
+   D1 のときだけ(KV は1日の書き込み回数が少ないため) */
+async function archiveDay(KV, ymd, st, R) {
+  if (!KV.sweep) return;
+  const w20 = await KV.get(`w20:${ymd}`, "json");
+  await KV.put(`arc:${ymd}`, JSON.stringify({ ymd, at: Date.now(), star: VER_STAR, picks: st.picks || [], ref: st.ref || {}, res: R || {}, w20: w20 || null }));
 }
 /* 通知した目(★★・★・基本)と結果を合わせる。同じ目は最初に判定したときのオッズで1回だけ数える */
 function joinResults(st, R) {
@@ -700,7 +709,7 @@ async function livePublic(env, cors, ymdQ) {
 async function api(request, env, u, cors) {
   const KV = store(env), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
-  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
+  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune", "archive"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
   /* 2026-12-08: パソコンの見張り。?hb=1(POST, パソコン→中継の生存の合図と状態)、?pc=1(デスク→今の状態)、?cmd=restart(デスク→立ち上げ直しの指示)、?cmd=get(パソコン→指示の受け取り) */
@@ -750,8 +759,11 @@ async function api(request, env, u, cors) {
     const [s, msg, res] = await runOne(idx.M, x, now.ymd); return J({ s, msg, res }); }   // その場で1レース判定してみる(通知は送らない)
   if (q.has("tick")) return J({ r: await tick(env) });
   if (q.has("results")) { const now = jst(), ymd = /^\d{8}$/.test(q.get("results")) ? q.get("results") : now.ymd;
-    const st = (await KV.get(`st:${ymd}`, "json")) || { picks: [] }, R = (await KV.get(`res:${ymd}`, "json")) || {};
+    let st = (await KV.get(`st:${ymd}`, "json")) || { picks: [] }, R = (await KV.get(`res:${ymd}`, "json")) || {};
+    if (!st.picks || !st.picks.length) { const a = await KV.get(`arc:${ymd}`, "json"); if (a) { st = { picks: a.picks || [], ref: a.ref || {} }; R = a.res || R; } }   // 2026-12-20: 消えた日は残した記録から
     return J({ ymd, now: now.hm, ...joinResults(st, R) }); }
+  if (q.has("archive")) { const ymd = q.get("archive"); if (!/^\d{8}$/.test(ymd)) return J({ error: "日付は8けたで" }, 400);   // 2026-12-20: 残した1日分をそのまま返す
+    const a = await KV.get(`arc:${ymd}`, "json"); return a ? J(a) : J({ error: "その日の記録はありません" }, 404); }
   return null;
 }
 
