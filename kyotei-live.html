@@ -269,9 +269,14 @@ async function m1Show(p) {
   W.scrollTo(0, 0);
   $("m1T").textContent = `${p.ven} ${p.r}R(締切 ${p.dl})`;
   w.style.display = "block"; f.style.visibility = "visible";
-  try { W.simPlay(); } catch (e) {}
-  const end = Date.now() + 20000;
-  while (Date.now() < end) { await new Promise(r => setTimeout(r, 500)); try { if (!W.eval("SIM").playing && Date.now() > end - 17000) { await new Promise(r => setTimeout(r, 2500)); break; } } catch (e) { break; } }
+  /* 2026-12-21: OBSは1秒10コマで描くので、1マーク予想の中の再生(1コマ最大0.05秒ずつ進む)だと半分の速さになり、20秒ではスタート直後で切れていた。
+     ここで実際の時間に合わせて1.8倍速で進める。スタートの5秒前から、全艇が1マークを回り終わるまで流して、最後の形を2.5秒見せて閉じる */
+  const S = W.eval("SIM"); try { W.simPause(); } catch (e) {}
+  const t1 = S.t1; S.t = Math.max(S.t0, -5); W.simDraw();
+  await new Promise(res => { let last = performance.now(), fin = false;
+    const iv = setInterval(() => { try { const now = performance.now(); S.t = Math.min(t1, S.t + (now - last) / 1000 * 1.8); last = now; W.simDraw();
+      if (S.t >= t1 && !fin) { fin = true; clearInterval(iv); setTimeout(res, 2500); } } catch (e) { clearInterval(iv); res(); } }, 100);
+    setTimeout(() => { clearInterval(iv); res(); }, 30000); });
   console.log("1マーク:", `${p.ven}${p.r}R`, ((Date.now() - t0) / 1000).toFixed(1) + "秒");
   m1Close(); m1Fail = 0;
 }
