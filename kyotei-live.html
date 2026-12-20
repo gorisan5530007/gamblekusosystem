@@ -211,8 +211,10 @@ function showFlash() {
    新しいレースの予想が出たら(1レースに1回だけ)、中継から公式の出走表・直前情報をもらい、デスクの中の1マーク予想で動きを1本だけ計算して流す。
    100回の計算はしない。終わったら1マーク予想の部分は丸ごと閉じる。止めたいときは、OBSのURLの最後に ?m1=0 (すでに ? があれば &m1=0)を付ける */
 const M1ON = Q.get("m1") !== "0" && !RACE && !YMD, M1API = "https://kyotei-proxy.gorisan5530007.workers.dev/?m1=";
-let m1Last = null, m1Busy = false, m1Src = null, m1Fail = 0;
-const m1Seen = new Set();
+let m1Busy = false, m1Src = null, m1Fail = 0;
+/* 2026-12-21: 出したレースは、その日のうちはページを読み直しても覚えておく(前は、ページを開いた直後のレースと、30分ごとの読み直しの直後のレースを出さずに飛ばしていたため、朝いちばんのレースなどが出なかった) */
+const m1Day = () => jstNow().toISOString().slice(0, 10), m1Seen = new Set((() => { try { const o = JSON.parse(localStorage.getItem("m1seen") || "{}"); return o.d === m1Day() ? o.k || [] : []; } catch (e) { return []; } })());
+const m1Mark = k => { m1Seen.add(k); try { localStorage.setItem("m1seen", JSON.stringify({ d: m1Day(), k: [...m1Seen].slice(-80) })); } catch (e) {} };
 const M1F = Q.get("m1") === "now" || /^\d{1,2}-\d{1,2}$/.test(Q.get("m1") || "") ? Q.get("m1") : null;   // 確認用: ?m1=now(いちばん新しいレース)・?m1=7-12(会場番号-R)なら、締切後でもすぐ出す
 let m1Forced = false;
 function m1Check() {
@@ -220,12 +222,11 @@ function m1Check() {
   if (M1F && !m1Forced) { m1Forced = true;
     const P = D.picks || [], rc = D.races || [], f = M1F === "now" ? P[0] : P.find(q => `${q.v}-${q.r}` === M1F) || (() => { const x = rc.find(q => `${q.v}-${q.r}` === M1F); return x ? { v: x.v, r: x.r, ven: x.ven, dl: x.dl } : null; })();
     if (!f) { m1Msg("確認用: 出すレースが見つかりません(今日の予想がまだないか、会場番号-Rがちがいます)"); return; }
-    m1Seen.add(`${f.v}-${f.r}`); m1Show(f).catch(e => { m1Close(); m1Msg("確認用: 1マーク予想を出せませんでした(" + (e && e.message || e) + ")"); });
+    m1Show(f).catch(e => { m1Close(); m1Msg("確認用: 1マーク予想を出せませんでした(" + (e && e.message || e) + ")"); });
     return; }
   const p = (D.picks || [])[0]; if (!p) return; const k = `${p.v}-${p.r}`;
-  if (m1Last === null) { m1Last = k; m1Seen.add(k); return; }   // ページを開いた直後のレースは出さない
-  m1Last = k; if (m1Seen.has(k) || m1Busy || m1Fail >= 3) return; m1Seen.add(k);
-  if (p.win || (p.dl && toMin(p.dl) - nowMin() < 1)) return;   // 締切を過ぎたレースは出さない
+  if (m1Seen.has(k) || m1Busy || m1Fail >= 3) return; m1Mark(k);
+  if (p.win || (p.dl && toMin(p.dl) - nowMin() < 2)) return;   // 締切の2分前を過ぎたレースは出さない
   m1Show(p).catch(e => { console.warn("1マーク:", e); m1Fail++; m1Close(); });
 }
 function m1Msg(t) {   // 確認用のときだけ、うまくいかなかった理由を画面の下に10秒出す
