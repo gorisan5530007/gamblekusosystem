@@ -327,7 +327,7 @@ async function vapidJwt(v, aud) {
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(head + "." + body));
   return head + "." + body + "." + b64u(sig);
 }
-const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ", "期待値"];
+const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ", "期待値", "2連単"];   // 2026-12-20: 2連単(基本の買い目の1着-2着)。選んだ端末だけ
 const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : ["★★", "★", "◎", "基本", "ガチ", "期待値"]);   // 選んでいない端末は万舟狙い以外を受け取る(万舟狙いは1日100レース前後出るため、選んだ端末だけ)
 /* items: [{cat, line}]。端末ごとに選んだ区分の行だけにして送る(1つもなければ送らない)。title は区分の一番上で決める */
 async function sendPushRace(KV, head, items, foot, tag, url) {
@@ -636,12 +636,15 @@ async function tick(env) {
       const tl = ty.split("|").map((t, i) => t && t !== "ふつう" ? `${i + 1}コース${t}` : "").filter(Boolean).join("・");
       if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4), ty, t.ng || "", +(t.wr || 0).toFixed(3)]);   // 2026-12-13: 末尾に割安度(パソコンが中継の目で記事を作るため)
       /* 2026-12-01: ★★・★・基本の買い目を区分ごとに。同じ目でも区分ごとに1回だけ送る(★の目が基本にも入るときは両方に出る) */
-      const sent = st.sent[k] || [], items = [];
+      const sent = st.sent[k] || [], items = [], ni = [];   // ni: 2連単(基本の後ろに並べる)
       for (const t of res || []) {
         const cats = []; if (t.k === "★★" || t.k === "★" || t.k === "万舟" || t.k === "◎" || t.k === "ガチ" || t.k === "期待値") cats.push(t.k); if (t.b) cats.push("基本");
         for (const cat of cats) { const id = cat === "★★" ? t.c : `${cat}:${t.c}`; if (sent.includes(id)) continue; sent.push(id);
           items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${t.o.toFixed(1)}倍・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${t.o.toFixed(1)}倍・乖離${t.wr.toFixed(2)}倍)` : cat === "◎" ? `◎ ${t.c}(${t.o.toFixed(1)}倍・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチ ${t.c}(${t.o.toFixed(1)}倍・確率${(t.pr * 100).toFixed(0)}%)` : cat === "期待値" ? `期待値 ${t.c}(${t.o.toFixed(1)}倍・期待値${t.ev.toFixed(2)})` : `${cat} ${t.c}(${t.o.toFixed(1)}倍・期待値${t.ev.toFixed(2)})` }); }
+        if (t.b) { const ex = t.c.split("-").slice(0, 2).join("-"), id = `2連単:${ex}`;   // 2026-12-20: 基本の買い目の1着-2着を2連単で(同じレースで同じ目は1回だけ)
+          if (!sent.includes(id)) { sent.push(id); ni.push({ cat: "2連単", line: `2連単 ${ex}(基本 ${t.c} の1着-2着)`, ex }); } }
       }
+      ni.sort((x, y) => x.ex < y.ex ? -1 : x.ex > y.ex ? 1 : 0).forEach(x => items.push({ cat: x.cat, line: x.line }));   // 番号順
       st.sent[k] = sent;
       if (items.length) notes.push([`${VEN[v]} ${r}R(締切${dlS})${sg ? " 2回目" : ""}${tl ? " 〔" + tl + "〕" : ""}`, items, `${k}-${sg}`]);
     }
