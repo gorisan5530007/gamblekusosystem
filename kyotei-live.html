@@ -213,12 +213,24 @@ function showFlash() {
 const M1ON = Q.get("m1") !== "0" && !RACE && !YMD, M1API = "https://kyotei-proxy.gorisan5530007.workers.dev/?m1=";
 let m1Last = null, m1Busy = false, m1Src = null, m1Fail = 0;
 const m1Seen = new Set();
+const M1F = Q.get("m1") === "now" || /^\d{1,2}-\d{1,2}$/.test(Q.get("m1") || "") ? Q.get("m1") : null;   // 確認用: ?m1=now(いちばん新しいレース)・?m1=7-12(会場番号-R)なら、締切後でもすぐ出す
+let m1Forced = false;
 function m1Check() {
-  if (!M1ON || !D) return; const p = (D.picks || [])[0]; if (!p) return; const k = `${p.v}-${p.r}`;
-  if (m1Last === null && Q.get("m1") !== "now") { m1Last = k; m1Seen.add(k); return; }   // ページを開いた直後のレースは出さない(?m1=now で確認用にすぐ出す)
+  if (!M1ON || !D) return;
+  if (M1F && !m1Forced) { m1Forced = true;
+    const P = D.picks || [], rc = D.races || [], f = M1F === "now" ? P[0] : P.find(q => `${q.v}-${q.r}` === M1F) || (() => { const x = rc.find(q => `${q.v}-${q.r}` === M1F); return x ? { v: x.v, r: x.r, ven: x.ven, dl: x.dl } : null; })();
+    if (!f) { m1Msg("確認用: 出すレースが見つかりません(今日の予想がまだないか、会場番号-Rがちがいます)"); return; }
+    m1Seen.add(`${f.v}-${f.r}`); m1Show(f).catch(e => { m1Close(); m1Msg("確認用: 1マーク予想を出せませんでした(" + (e && e.message || e) + ")"); });
+    return; }
+  const p = (D.picks || [])[0]; if (!p) return; const k = `${p.v}-${p.r}`;
+  if (m1Last === null) { m1Last = k; m1Seen.add(k); return; }   // ページを開いた直後のレースは出さない
   m1Last = k; if (m1Seen.has(k) || m1Busy || m1Fail >= 3) return; m1Seen.add(k);
-  if (p.win || (!YMD && p.dl && toMin(p.dl) - nowMin() < 1)) return;   // 締切を過ぎたレースは出さない
+  if (p.win || (p.dl && toMin(p.dl) - nowMin() < 1)) return;   // 締切を過ぎたレースは出さない
   m1Show(p).catch(e => { console.warn("1マーク:", e); m1Fail++; m1Close(); });
+}
+function m1Msg(t) {   // 確認用のときだけ、うまくいかなかった理由を画面の下に10秒出す
+  let b = $("m1msg"); if (!b) { b = document.createElement("div"); b.id = "m1msg"; b.style.cssText = "position:absolute;left:20px;right:20px;bottom:60px;z-index:20;background:#5a1e2a;color:#fff;font-size:20px;font-weight:700;padding:10px 16px;border-radius:8px"; document.body.appendChild(b); }
+  b.textContent = t; b.style.display = "block"; setTimeout(() => { b.style.display = "none"; }, 10000);
 }
 function m1Text(html) {   // デスクと同じ、公式のページを「貼り付けた文章」の形にする
   const clean = html.replace(/<img([^>]*?)\ssrc=/gi, "<img$1 data-src=");
