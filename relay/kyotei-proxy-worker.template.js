@@ -385,17 +385,24 @@ function winShare(odds) { const w = {}; let T = 0; for (const c in odds) { const
 /* 2026-12-19: 全レースの参考買い目。本線=確率の上位4点、抑え=5〜8位、狙い=残りのうち20〜300倍で確率×オッズの高い4点。
    確率は補正後(オリ展あり)か、取れなければオッズから(市場)。検証した買い方ではないので「参考」として出す */
 const HVMED = {"1-2-3":1.207,"1-2-4":1.251,"1-2-5":1.434,"1-2-6":2.065,"1-3-2":0.954,"1-3-4":1.153,"1-3-5":1.49,"1-3-6":2.05,"1-4-2":0.841,"1-4-3":0.763,"1-4-5":1.317,"1-4-6":2.259,"1-5-2":0.911,"1-5-3":0.87,"1-5-4":0.895,"1-5-6":2.975,"1-6-2":1.031,"1-6-3":0.951,"1-6-4":1.134,"1-6-5":1.716,"2-1-3":0.648,"2-1-4":0.742,"2-1-5":0.958,"2-1-6":1.577,"2-3-1":0.778,"2-3-4":3.42,"2-3-5":5.013,"2-3-6":8.347,"2-4-1":0.837,"2-4-3":2.699,"2-4-5":5.452,"2-4-6":10.746,"2-5-1":0.968,"2-5-3":3.329,"2-5-4":3.97,"2-5-6":13.937,"2-6-1":1.36,"2-6-3":4.488,"2-6-4":6.187,"2-6-5":9.602,"3-1-2":0.456,"3-1-4":0.662,"3-1-5":1.004,"3-1-6":1.54,"3-2-1":0.683,"3-2-4":3.391,"3-2-5":5.01,"3-2-6":8.294,"3-4-1":0.955,"3-4-2":3.06,"3-4-5":7.963,"3-4-6":14.497,"3-5-1":1.253,"3-5-2":4.153,"3-5-4":5.769,"3-5-6":19.764,"3-6-1":1.533,"3-6-2":5.02,"3-6-4":7.77,"3-6-5":12.55,"4-1-2":0.442,"4-1-3":0.374,"4-1-5":1.047,"4-1-6":1.943,"4-2-1":0.656,"4-2-3":2.019,"4-2-5":5.574,"4-2-6":11.265,"4-3-1":0.59,"4-3-2":1.883,"4-3-5":5.167,"4-3-6":10.527,"4-5-1":2.227,"4-5-2":6.846,"4-5-3":5.723,"4-5-6":48.692,"4-6-1":2.873,"4-6-2":9.682,"4-6-3":8.247,"4-6-5":28.842,"5-1-2":0.549,"5-1-3":0.516,"5-1-4":0.625,"5-1-6":2.665,"5-2-1":0.751,"5-2-3":2.52,"5-2-4":3.229,"5-2-6":13.382,"5-3-1":0.71,"5-3-2":2.285,"5-3-4":2.93,"5-3-6":12.046,"5-4-1":1.142,"5-4-2":3.769,"5-4-3":3.268,"5-4-6":26.248,"5-6-1":3.644,"5-6-2":12.082,"5-6-3":11.019,"5-6-4":17.32,"6-1-2":0.6,"6-1-3":0.518,"6-1-4":0.618,"6-1-5":0.955,"6-2-1":0.866,"6-2-3":2.961,"6-2-4":4.067,"6-2-5":6.103,"6-3-1":0.748,"6-3-2":2.572,"6-3-4":3.879,"6-3-5":5.832,"6-4-1":1.062,"6-4-2":4.197,"6-4-3":3.691,"6-4-5":10.43,"6-5-1":1.748,"6-5-2":6.368,"6-5-3":6.152,"6-5-4":10.205};   // 2026-12-19: 3連単の各目の「市場の確率 ÷ ハービル式の確率」のふだんの値(2026-10〜12 の約1.1万レースの中央値)
-function refPick(P0, odds, src) {
-  /* 2026-12-19: 同じ目(例 4-6-3)を全レースで大きく買う人がいると、その目だけオッズが不自然に下がり、確率の上位に入ってしまう。
-     各艇の1着の確率から出したハービル式の確率と比べ、ふだんの比の8倍を超える目は「異常オッズ」として外す(ふつうのレースで外れるのは約3%) */
+/* 2026-12-20: 異常オッズの目を見つける。各艇の1着の確率からハービル式で出した確率と比べ、ふだんの比(HVMED)の8倍を超える目。
+   その目自身に入ったお金で1着の確率が上がって見えないよう、各目はその目を除いて1着の確率を出す(4-6-3が1番人気になったレースでも見つける) */
+function oddCombos(P0) {
   let odd = [], bad = new Set();
   for (let pass = 0; pass < 2; pass++) {   // 2回目は、異常な目を除いて各艇の1着の確率を出し直す
-    const w = {}; let T = 0; for (const c in P0) if (!bad.has(c)) { w[c[0]] = (w[c[0]] || 0) + P0[c]; T += P0[c]; } for (const a in w) w[a] /= T || 1;
+    const W = {}; let T = 0; for (const c in P0) if (!bad.has(c)) { W[c[0]] = (W[c[0]] || 0) + P0[c]; T += P0[c]; }
     odd = [];
-    for (const c in P0) { const [a, b, d] = c.split("-"), wa = w[a] || 0, wb = w[b] || 0, wd = w[d] || 0;
+    for (const c in P0) { const [a, b, d] = c.split("-"), ex = bad.has(c) ? 0 : P0[c], TT = Math.max(1e-9, T - ex);
+      const wa = Math.max(0, (W[a] || 0) - ex) / TT, wb = (W[b] || 0) / TT, wd = (W[d] || 0) / TT;
       const h = wa * (wb / Math.max(1e-9, 1 - wa)) * (wd / Math.max(1e-9, 1 - wa - wb));
       if (h > 0 && P0[c] > 0.005 && P0[c] / h / (HVMED[c] || 1) > 8) odd.push(c); }
     bad = new Set(odd); }
+  return odd;
+}
+function refPick(P0, odds, src, bad0) {
+  /* 2026-12-19: 同じ目(例 4-6-3)を全レースで大きく買う人がいると、その目だけオッズが不自然に下がり、確率の上位に入ってしまう。そういう目は外す
+     2026-12-20: 判定(★★・★など)で外した目(bad0)があれば、それをそのまま使う */
+  const bad = bad0 instanceof Set ? bad0 : new Set(oddCombos(P0)), odd = [...bad];
   const P = P0;
   const cs = Object.keys(P).filter(c => odds[c] > 0 && !bad.has(c)).sort((a, b) => P[b] - P[a]);
   const h = cs.slice(0, 4), o = cs.slice(4, 8), used = new Set([...h, ...o]);
@@ -404,7 +411,7 @@ function refPick(P0, odds, src) {
   return { h: h.map(f), o: o.map(f), n: n.map(f), src, odd: odd.filter(c => odds[c] > 0).map(f) };
 }
 function marketP(odds) { const P = {}; let T = 0; for (const c in odds) if (odds[c] > 0) { P[c] = 1 / odds[c]; T += P[c]; } for (const c in P) P[c] /= T; return P; }
-async function runOne(M, x, ymd, w20) {
+async function runOne(M, x, ymd, w20, dayBad) {
   const nm = `${VEN[x.v] || x.v}${x.r}R`, r2 = String(x.r).padStart(2, "0"), jcd = String(x.v).padStart(2, "0");
   try {
     let ori = {}, src = "";
@@ -425,9 +432,14 @@ async function runOne(M, x, ymd, w20) {
     const boats = parseBefore(await getText(`https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref));
     const odds = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref));
     if (!odds) return ["retry", `${nm}: オッズを取れなかった`, null];
-    let [res, why] = judge(M, x, odds, boats, ori);
-    if (res === null) return ["retry", `${nm}: ${why}`, null, refPick(marketP(odds), odds, "市場")];
-    const rf = refPick(G.jq || marketP(odds), odds, "AI");
+    /* 2026-12-20: 異常オッズの目(このレースで見つけた目と、今日ほかの2レース以上で見つかった目)は、★★・★・◎など全部の判定から外す。
+       オッズから外してから判定するので、その目に入ったお金で他の目の確率がゆがむこともない */
+    const bad = new Set([...oddCombos(marketP(odds)), ...[...(dayBad || [])].filter(c => odds[c] > 0)]);
+    const oddsJ = bad.size ? Object.fromEntries(Object.entries(odds).filter(([c]) => !bad.has(c))) : odds;
+    const badS = bad.size ? `・異常オッズで除外 ${[...bad].join(" ")}` : "";
+    let [res, why] = judge(M, x, oddsJ, boats, ori);
+    if (res === null) return ["retry", `${nm}: ${why}`, null, refPick(marketP(odds), odds, "市場", bad)];
+    const rf = refPick(G.jq || marketP(oddsJ), odds, "AI", bad);
     /* 2026-12-06: 万舟狙いは、20分前→いまで1着艇にお金が入った(1着の見込みが1.03倍以上)目を外す(検証: 入った目83%・それ以外 約135%) */
     if (w20) { const wn = winShare(odds); res = res.filter(t => !(t.k === "万舟" && w20[t.c[0]] && (wn[t.c[0]] || 0) / w20[t.c[0]] >= 1.03)); }
     /* 2026-12-09b: 外れやすい条件(検証_外れる要素を探す)。買い目は変えず、印として残す */
@@ -439,7 +451,7 @@ async function runOne(M, x, ymd, w20) {
         if (t1 === "差され型") f.push("1差され");
         t.ng = f.join("/"); } }
     const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length, nm2 = res.filter(t => t.k === "万舟").length, nh = res.filter(t => t.k === "◎").length, ng2 = res.filter(t => t.k === "ガチ").length, ne2 = res.filter(t => t.k === "期待値").length;
-    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点・期待値${ne2}点)`, res, rf];
+    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点・期待値${ne2}点${badS})`, res, rf];
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
 }
 
@@ -595,7 +607,9 @@ async function tick(env) {
     if (!G.ven[v]) G.ven[v] = await KV.get(`d:${now.ymd}:${v}`, "json");
     const x = (G.ven[v] || []).find(t => t.r === r); if (!x) { st.done[k] = 2; changed = true; continue; }
     const ea = early(q);
-    let [s, msg, res, rf] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k]);
+    /* 2026-12-20: 今日すでに2レース以上で異常オッズとして外した目は、ほかのレースでも外す(同じ人が全レースで買っているため) */
+    const dayBad = (() => { const n = {}; for (const f of Object.values(st.ref || {})) for (const t of f.odd || []) n[t[0]] = (n[t[0]] || 0) + 1; return new Set(Object.keys(n).filter(c => n[c] >= 2)); })();
+    let [s, msg, res, rf] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k], dayBad);
     if (ea && !(s === "done" && res)) continue;   // 2026-12-16: 早めの試しでそろっていなければ、10分前まで何もしない(回数にも数えない)
     /* 2026-12-06: 2回目(5分前)に初めて出る万舟狙いは成績が悪い(検証73%)ので出さない */
     if (res && sg === 1) res = res.filter(t => t.k !== "万舟");
