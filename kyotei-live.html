@@ -69,6 +69,11 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 @keyframes tick{to{transform:translateX(-100%)}}
 #ticker span{margin-right:48px}
 /* 的中の速報 */
+/* 2026-12-20: 新しいレースの予想が出たとき、そのレースの1マーク予想を約20秒だけ出す */
+#m1{position:absolute;inset:0;display:none;background:var(--bg);z-index:8}
+#m1 iframe{position:absolute;left:0;top:0;width:1280px;height:720px;border:0;visibility:hidden}
+#m1 .cap{position:absolute;left:0;right:0;top:0;height:56px;display:flex;align-items:center;gap:14px;padding:0 22px;background:linear-gradient(90deg,#0f1a30ee,#0b1220ee);border-bottom:2px solid var(--line);z-index:2;font-size:26px;font-weight:900}
+#m1 .cap small{font-size:16px;color:var(--mut);font-weight:700}
 #flash{position:absolute;inset:0;display:none;align-items:center;justify-content:center;background:#000a;z-index:9}
 #flash .box{background:linear-gradient(135deg,#ff5470,#f5c542);color:#111;border-radius:20px;padding:30px 60px;text-align:center;box-shadow:0 0 60px #ff547088;animation:pop .5s ease-out}
 @keyframes pop{from{transform:scale(.6);opacity:0}}
@@ -96,6 +101,7 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
   </div>
 </main>
 <footer><div id="ticker"></div></footer>
+<div id="m1"><div class="cap"><span style="color:var(--acc)">1マーク展開予想</span><span id="m1T"></span><small>展示の数字からの動きの予想です(結果を約束するものではありません)</small></div></div>
 <div id="flash"><div class="box"><div class="big" id="flBig"></div><div class="sub" id="flSub"></div></div></div>
 <script>
 const RELAY = "https://kyotei-proxy.gorisan5530007.workers.dev/?live=1";
@@ -128,7 +134,7 @@ async function load() {
   } catch (e) { if (!D) { $("latestBody").textContent = "データを待っています…"; setTimeout(load, 5000); } }
 }
 
-function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker(); checkHits(); }
+function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker(); checkHits(); m1Check(); }
 
 function renderLatest() {
   const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
@@ -200,11 +206,68 @@ function showFlash() {
   setTimeout(() => { $("flash").style.display = "none"; flashing = false; showFlash(); }, 9000);
 }
 
+
+/* ── 2026-12-20: 1マーク予想を約20秒だけ出す ──
+   新しいレースの予想が出たら(1レースに1回だけ)、中継から公式の出走表・直前情報をもらい、デスクの中の1マーク予想で動きを1本だけ計算して流す。
+   100回の計算はしない。終わったら1マーク予想の部分は丸ごと閉じる。止めたいときは、OBSのURLの最後に ?m1=0 (すでに ? があれば &m1=0)を付ける */
+const M1ON = Q.get("m1") !== "0" && !RACE && !YMD, M1API = "https://kyotei-proxy.gorisan5530007.workers.dev/?m1=";
+let m1Last = null, m1Busy = false, m1Src = null, m1Fail = 0;
+const m1Seen = new Set();
+function m1Check() {
+  if (!M1ON || !D) return; const p = (D.picks || [])[0]; if (!p) return; const k = `${p.v}-${p.r}`;
+  if (m1Last === null && Q.get("m1") !== "now") { m1Last = k; m1Seen.add(k); return; }   // ページを開いた直後のレースは出さない(?m1=now で確認用にすぐ出す)
+  m1Last = k; if (m1Seen.has(k) || m1Busy || m1Fail >= 3) return; m1Seen.add(k);
+  if (p.win || (!YMD && p.dl && toMin(p.dl) - nowMin() < 1)) return;   // 締切を過ぎたレースは出さない
+  m1Show(p).catch(e => { console.warn("1マーク:", e); m1Fail++; m1Close(); });
+}
+function m1Text(html) {   // デスクと同じ、公式のページを「貼り付けた文章」の形にする
+  const clean = html.replace(/<img([^>]*?)\ssrc=/gi, "<img$1 data-src=");
+  const box = document.createElement("div"); box.style.cssText = "position:absolute;left:-99999px;top:0;width:1280px;";
+  const doc = new DOMParser().parseFromString(clean, "text/html"); box.append(...Array.from(doc.body.childNodes)); document.body.appendChild(box);
+  const t = box.innerText || box.textContent || ""; box.remove();
+  const extra = [...html.matchAll(/img_boat2_\d\.png/g)].map(m => m[0]).join(" ") + " " + [...html.matchAll(/is-wind\d{1,2}\b/g)].map(m => m[0]).join(" ");
+  return t.replace(/\n{3,}/g, "\n\n") + (extra.trim() ? "\n\n(自動取得: " + extra.trim() + ")" : "");
+}
+async function m1Page() {   // 1マーク予想のページはデスクの中にあるものを使う(デスクを直せばここも同じになる)
+  if (m1Src) return m1Src;
+  const h = await fetch("kyotei-analysis-desk.html", { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error("desk " + r.status); return r.text(); });
+  const a = h.indexOf("const M1HTML="); if (a < 0) throw new Error("no M1HTML"); const i = a + 13, j = h.indexOf('";\n', i) + 1;
+  return m1Src = JSON.parse(h.slice(i, j));
+}
+function m1Close() { const w = $("m1"); w.style.display = "none"; const f = w.querySelector("iframe"); if (f) { f.src = "about:blank"; f.remove(); } m1Busy = false; }
+async function m1Show(p) {
+  m1Busy = true; const t0 = Date.now();
+  const [j, src] = await Promise.all([fetch(M1API + `${p.v}-${p.r}&_=` + Date.now()).then(r => r.json()), m1Page()]);
+  if (j.error) throw new Error(j.error);
+  const prog = m1Text(j.prog), choku = m1Text(j.choku), d = jstNow(), date = d.toISOString().slice(0, 10);
+  while (flashing) await new Promise(r => setTimeout(r, 1000));   // 的中の速報を出している間は待つ
+  const w = $("m1"), f = document.createElement("iframe");
+  f.srcdoc = src.replace("<head>", "<head><script>window.__M1EMBED=1;window.MC_OFF=1;window.__M1LIVE=1<\/script>");
+  await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error("ready timeout")), 15000);
+    const on = e => { if (e.source === f.contentWindow && e.data && e.data.type === "kyotei1m-ready") { clearTimeout(to); removeEventListener("message", on); res(); } };
+    addEventListener("message", on); w.appendChild(f); });
+  const W = f.contentWindow;
+  W.postMessage({ type: "kyotei1m", prog, choku, odds: "", venue: p.ven, rno: String(p.r), date, night: ["桐生", "蒲郡", "住之江", "丸亀", "下関", "若松", "大村"].includes(p.ven) }, "*");
+  let ok = false; for (let i = 0; i < 40 && !ok; i++) { await new Promise(r => setTimeout(r, 250)); try { const S = W.eval("SIM"); ok = !!(S && S.boats && S.boats.length && W.document.getElementById("sim")); } catch (e) {} }
+  if (!ok) throw new Error("no sim");
+  const cv = W.document.getElementById("sim");
+  W.document.documentElement.style.background = "#0b1220";
+  cv.style.cssText = "position:fixed;left:109px;top:56px;width:1062px;height:664px;z-index:99999;background:#0b1220";   // 絵の縦横比(16:10)のまま広げる
+  W.scrollTo(0, 0);
+  $("m1T").textContent = `${p.ven} ${p.r}R(締切 ${p.dl})`;
+  w.style.display = "block"; f.style.visibility = "visible";
+  try { W.simPlay(); } catch (e) {}
+  const end = Date.now() + 20000;
+  while (Date.now() < end) { await new Promise(r => setTimeout(r, 500)); try { if (!W.eval("SIM").playing && Date.now() > end - 17000) { await new Promise(r => setTimeout(r, 2500)); break; } } catch (e) { break; } }
+  console.log("1マーク:", `${p.ven}${p.r}R`, ((Date.now() - t0) / 1000).toFixed(1) + "秒");
+  m1Close(); m1Fail = 0;
+}
+
 try { const q = qrcode(0, "M"); q.addData("https://note.com/gamblekusoyarou"); q.make(); $("qr").innerHTML = q.createImgTag(3, 0); } catch (e) {}
 tickClock(); setInterval(tickClock, 1000);
 load(); setInterval(load, 30000);
 /* 2026-12-19: ページを直したとき、OBSを起動し直さなくても反映されるよう、30分ごとに読み直す(速報を出している間は待つ) */
-if (!RACE && !YMD) setInterval(() => { if (!flashing) location.reload(); }, 30 * 60e3);
+if (!RACE && !YMD) setInterval(() => { if (!flashing && !m1Busy) location.reload(); }, 30 * 60e3);
 </script>
 </body>
 </html>

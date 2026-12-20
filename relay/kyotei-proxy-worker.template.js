@@ -17,7 +17,7 @@ const ALLOW = ["www.boatrace.jp",
   "www.boatrace-shimonoseki.jp", "www.wmb.jp", "www.boatrace-ashiya.com", "www.boatrace-karatsu.jp",
   // BOATCAST(ボートレース振興会の公式動画サービス)。全場のオリジナル展示を小さなテキストで出している(2026/11/01追加)
   "race.boatcast.jp"];
-const VERSION = "2026-11-28a";
+const VERSION = "2026-12-20a";
 
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -40,6 +40,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const u = new URL(request.url);
     if (u.searchParams.has("mk")) { try { return await mbox(request, env, u, cors); } catch (e) { return new Response("error: " + String(e && e.stack || e).slice(0, 400), { status: 500, headers: cors }); } }   // 2026-12-12: Muse 用の鍵(投稿の材料を読む・投稿済みを記録するだけ)
+    if (u.searchParams.has("m1")) { try { return await m1Pages(env, cors, u.searchParams.get("m1")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } }   // 2026-12-20: ライブ画面の1マーク予想用(鍵なし。今日のレースの出走表と直前情報だけ)
     if (u.searchParams.has("live")) { try { return await livePublic(env, cors, u.searchParams.get("ymd")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } }); } }   // 2026-12-16: ライブ配信の画面用(鍵なし・無料の目だけ)
     if (u.searchParams.get("key") !== KEY) return new Response("bad key", { status: 401, headers: cors });
     if (u.searchParams.has("ping")) return new Response("ok " + VERSION, { headers: cors });
@@ -662,6 +663,23 @@ async function tick(env) {
 /* 2026-12-16: ライブ配信(YouTube)の画面用。鍵なしで読めるので、有料(★★・★・◎)の目は出さず「あり」だけ。
    無料の目(基本・万舟・ガチ・期待値)は、同じレースの有料の目と重なるものを外す(Xの無料予想と同じ考え) */
 const PAID = new Set(["★★", "★", "◎"]);
+/* 2026-12-20: ライブ画面(YouTube)で1マーク予想を動かすための材料。鍵なしで使えるので、今日の一覧にあるレースの公式の出走表と直前情報だけを返す。
+   公式サイトへの負担を増やさないよう、同じレースは60秒間Cloudflareのキャッシュから返す(KVには書かない) */
+async function m1Pages(env, cors, q) {
+  const m = /^(\d{1,2})-(\d{1,2})$/.exec(q || ""), J = { ...cors, "Content-Type": "application/json; charset=utf-8" };
+  if (!m) return new Response(JSON.stringify({ error: "bad race" }), { status: 400, headers: J });
+  const v = +m[1], r = +m[2], now = jst();
+  const idx = await store(env).get(`d:${now.ymd}:idx`, "json");
+  if (!idx || !idx.races.some(([a, b]) => a === v && b === r)) return new Response(JSON.stringify({ error: "not today" }), { status: 404, headers: J });
+  const cache = caches.default, ckey = new Request(`https://m1.cache/${now.ymd}/${v}-${r}`);
+  const hit = await cache.match(ckey); if (hit) return new Response(await hit.text(), { headers: J });
+  const jcd = String(v).padStart(2, "0"), ref = "https://www.boatrace.jp/owpc/pc/race/index", base = "https://www.boatrace.jp/owpc/pc/race/";
+  const strip = h => h.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<link[^>]*>/gi, "").replace(/<!--[\s\S]*?-->/g, "").replace(/\s{2,}/g, " ");
+  const [prog, choku] = await Promise.all(["racelist", "beforeinfo"].map(k => getText(`${base}${k}?rno=${r}&jcd=${jcd}&hd=${now.ymd}`, ref).then(strip)));
+  const body = JSON.stringify({ v, r, ven: VEN[v], ymd: now.ymd, prog, choku });
+  await cache.put(ckey, new Response(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "max-age=60" } }));
+  return new Response(body, { headers: J });
+}
 async function livePublic(env, cors, ymdQ) {
   const KV = store(env), now = { ...jst() }; if (/^\d{8}$/.test(ymdQ || "") && ymdQ < now.ymd) { now.ymd = ymdQ; now.hm = "23:59"; now.min = 1439; }   // 過去の日(画面の確認用)
   const _u = 0, cache = caches.default, ckey = new Request(`https://live.cache/${now.ymd}`);   // KVの書き込みを増やさないよう、20秒はCloudflareのキャッシュから返す
