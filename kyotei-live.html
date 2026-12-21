@@ -209,7 +209,7 @@ function showFlash() {
 
 /* ── 2026-12-21: 効果音(派手め)。音のファイルは使わず、この画面の中で音を作る。新しい予想が出たときと、的中の速報のときに鳴らす。?sfx=0 で鳴らさない
    配信に乗せるには、OBSのブラウザソースで「OBSで音声を制御する」にチェックを入れる(音量は音声ミキサーの「ブラウザ」で変える) */
-const SFX_ON = Q.get("sfx") !== "0" && !RACE && !YMD;
+const SFX_ON = Q.get("sfx") !== "0" && !RACE && (!YMD || Q.get("sfx") === "test");
 let sfxCtx = null;
 function sfxAC() { if (!sfxCtx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; sfxCtx = new C(); } if (sfxCtx.state === "suspended") sfxCtx.resume().catch(() => {}); return sfxCtx; }
 function sfxTone(ac, out, f, t, dur, type, vol, f2) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
@@ -227,6 +227,16 @@ function sfxPlay(kind) {
     for (let i = 0; i < 6; i++) { sfxTone(ac, out, 988, t + 1.2 + i * 0.16, 0.07, "square", 0.12); sfxTone(ac, out, 1319, t + 1.27 + i * 0.16, 0.18, "square", 0.12); }   // チャリンチャリン
   }
 }
+/* 2026-12-21: 確認用 ?sfx=test。開いて3秒後に「新しい予想」、8秒後に「的中」の音を鳴らし、音の状態を画面の下に出す(OBSのURLに一時的に付けて確かめる) */
+if (Q.get("sfx") === "test") {
+  const say = t => { let b = document.getElementById("sfxmsg"); if (!b) { b = document.createElement("div"); b.id = "sfxmsg"; b.style.cssText = "position:absolute;left:20px;bottom:60px;z-index:30;background:#1e3a5a;color:#fff;font-size:20px;font-weight:700;padding:8px 14px;border-radius:8px"; document.body.appendChild(b); } b.textContent = t; };
+  const st = () => { const ac = sfxAC(); return ac ? ac.state : "使えない"; };
+  say("効果音テスト: 3秒後に鳴らします(音の状態: " + st() + ")");
+  setTimeout(() => { sfxPlay("pick"); say("効果音テスト: 新しい予想の音を鳴らしました(音の状態: " + st() + ")"); }, 3000);
+  setTimeout(() => { sfxPlay("hit"); say("効果音テスト: 的中の音を鳴らしました(音の状態: " + st() + ")"); }, 8000);
+  setTimeout(() => { const b = document.getElementById("sfxmsg"); if (b) b.remove(); }, 20000);
+}
+try { if (SFX_ON) sfxAC(); } catch (e) {}   // 音の準備は最初にしておく(最初の音が鳴らないことがあるため)
 const sfxDay = () => jstNow().toISOString().slice(0, 10);
 let sfxSeen = (() => { try { const o = JSON.parse(localStorage.getItem("sfxseen") || "{}"); return o.d === sfxDay() ? new Set(o.k || []) : null; } catch (e) { return null; } })();
 function sfxCheck() {   // 新しい予想が出たら鳴らす(ページを開いたときに出ていた予想では鳴らさない)
