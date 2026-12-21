@@ -201,7 +201,7 @@ function checkHits() {
 }
 let flashing = false;
 function showFlash() {
-  if (flashing || !flashQ.length) return; flashing = true; const v = flashQ.shift();
+  if (flashing || !flashQ.length || m1Showing) return;   // 2026-12-21: 1マーク予想を出している間は、的中の速報は閉じてから出す(重なって出ていたため) flashing = true; const v = flashQ.shift();
   $("flBig").textContent = v.big; $("flSub").textContent = v.sub; $("flash").style.display = "flex";
   setTimeout(() => { $("flash").style.display = "none"; flashing = false; showFlash(); }, 9000);
 }
@@ -211,7 +211,7 @@ function showFlash() {
    新しいレースの予想が出たら(1レースに1回だけ)、中継から公式の出走表・直前情報をもらい、デスクの中の1マーク予想で動きを1本だけ計算して流す。
    100回の計算はしない。終わったら1マーク予想の部分は丸ごと閉じる。止めたいときは、OBSのURLの最後に ?m1=0 (すでに ? があれば &m1=0)を付ける */
 const M1ON = Q.get("m1") !== "0" && !RACE && !YMD, M1API = "https://kyotei-proxy.gorisan5530007.workers.dev/?m1=";
-let m1Busy = false, m1Src = null, m1Fail = 0;
+let m1Busy = false, m1Showing = false, m1Src = null, m1Fail = 0;
 /* 2026-12-21: 出したレースは、その日のうちはページを読み直しても覚えておく(前は、ページを開いた直後のレースと、30分ごとの読み直しの直後のレースを出さずに飛ばしていたため、朝いちばんのレースなどが出なかった) */
 const m1Day = () => jstNow().toISOString().slice(0, 10), m1Seen = new Set((() => { try { const o = JSON.parse(localStorage.getItem("m1seen") || "{}"); return o.d === m1Day() ? o.k || [] : []; } catch (e) { return []; } })());
 const m1Mark = k => { m1Seen.add(k); try { localStorage.setItem("m1seen", JSON.stringify({ d: m1Day(), k: [...m1Seen].slice(-80) })); } catch (e) {} };
@@ -247,7 +247,7 @@ async function m1Page() {   // 1マーク予想のページはデスクの中に
   const a = h.indexOf("const M1HTML="); if (a < 0) throw new Error("no M1HTML"); const i = a + 13, j = h.indexOf('";\n', i) + 1;
   return m1Src = JSON.parse(h.slice(i, j));
 }
-function m1Close() { const w = $("m1"); w.style.display = "none"; const f = w.querySelector("iframe"); if (f) { f.src = "about:blank"; f.remove(); } m1Busy = false; }
+function m1Close() { const w = $("m1"); w.style.display = "none"; const f = w.querySelector("iframe"); if (f) { f.src = "about:blank"; f.remove(); } m1Busy = false; if (m1Showing) { m1Showing = false; try { showFlash(); } catch (e) {} } }
 async function m1Show(p) {
   m1Busy = true; const t0 = Date.now();
   const [j, src] = await Promise.all([fetch(M1API + `${p.v}-${p.r}&_=` + Date.now()).then(r => r.json()), m1Page()]);
@@ -268,7 +268,8 @@ async function m1Show(p) {
   cv.style.cssText = "position:fixed;left:109px;top:56px;width:1062px;height:664px;z-index:99999;background:#0b1220";   // 絵の縦横比(16:10)のまま広げる
   W.scrollTo(0, 0);
   $("m1T").textContent = `${p.ven} ${p.r}R(締切 ${p.dl})`;
-  w.style.display = "block"; f.style.visibility = "visible";
+  while (flashing) await new Promise(r => setTimeout(r, 500));   // 準備の間に的中の速報が出ていたら、それが閉じるまで待つ
+  m1Showing = true; w.style.display = "block"; f.style.visibility = "visible";
   /* 2026-12-21: OBSは1秒10コマで描くので、1マーク予想の中の再生(1コマ最大0.05秒ずつ進む)だと半分の速さになり、20秒ではスタート直後で切れていた。
      ここで実際の時間に合わせて1.8倍速で進める。スタートの5秒前から、全艇が1マークを回り終わるまで流して、最後の形を2.5秒見せて閉じる */
   const S = W.eval("SIM"); try { W.simPause(); } catch (e) {}
