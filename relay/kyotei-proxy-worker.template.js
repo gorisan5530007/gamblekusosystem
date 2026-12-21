@@ -618,7 +618,7 @@ async function tick(env) {
     const x = (G.ven[v] || []).find(t => t.r === r); if (!x) { st.done[k] = 2; changed = true; continue; }
     const ea = early(q);
     /* 2026-12-20: 今日すでに2レース以上で異常オッズとして外した目は、ほかのレースでも外す(同じ人が全レースで買っているため) */
-    const dayBad = (() => { const n = {}; for (const f of Object.values(st.ref || {})) for (const t of f.odd || []) n[t[0]] = (n[t[0]] || 0) + 1; return new Set(Object.keys(n).filter(c => n[c] >= 2)); })();
+    const dayBad = (() => { const n = {}; for (const f of Object.values(st.ref || {})) for (const t of f.odd || []) n[t[0]] = (n[t[0]] || 0) + 1; return new Set(Object.keys(n).filter(c => n[c] >= 6)); })();   /* 2026-12-21: 2レースでは、1-2-3・1-3-2 などふつうの人気の目が85日中34日で外れてしまう(9/20〜12/13 で確認)。6レース以上なら3日だけ(3-2-1・3-2-4 の大口) */
     let [s, msg, res, rf] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k], dayBad);
     if (ea && !(s === "done" && res)) continue;   // 2026-12-16: 早めの試しでそろっていなければ、10分前まで何もしない(回数にも数えない)
     /* 2026-12-06: 2回目(5分前)に初めて出る万舟狙いは成績が悪い(検証73%)ので出さない */
