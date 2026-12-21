@@ -201,7 +201,7 @@ function checkHits() {
 }
 let flashing = false;
 function showFlash() {
-  if (flashing || !flashQ.length || m1Showing) return;   // 2026-12-21: 1マーク予想を出している間は、的中の速報は閉じてから出す(重なって出ていたため) flashing = true; const v = flashQ.shift();
+  if (flashing || !flashQ.length || m1Showing) return; flashing = true; const v = flashQ.shift();   // 2026-12-21: 1マーク予想を出している間は、的中の速報は閉じてから出す(重なって出ていたため)
   $("flBig").textContent = v.big; $("flSub").textContent = v.sub; $("flash").style.display = "flex";
   setTimeout(() => { $("flash").style.display = "none"; flashing = false; showFlash(); }, 9000);
 }
