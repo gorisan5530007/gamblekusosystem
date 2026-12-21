@@ -134,7 +134,7 @@ async function load() {
   } catch (e) { if (!D) { $("latestBody").textContent = "データを待っています…"; setTimeout(load, 5000); } }
 }
 
-function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker(); checkHits(); m1Check(); }
+function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker(); checkHits(); sfxCheck(); m1Check(); }
 
 function renderLatest() {
   const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
@@ -202,10 +202,39 @@ function checkHits() {
 let flashing = false;
 function showFlash() {
   if (flashing || !flashQ.length || m1Showing) return; flashing = true; const v = flashQ.shift();   // 2026-12-21: 1マーク予想を出している間は、的中の速報は閉じてから出す(重なって出ていたため)
-  $("flBig").textContent = v.big; $("flSub").textContent = v.sub; $("flash").style.display = "flex";
+  $("flBig").textContent = v.big; $("flSub").textContent = v.sub; $("flash").style.display = "flex"; try { sfxPlay("hit"); } catch (e) {}
   setTimeout(() => { $("flash").style.display = "none"; flashing = false; showFlash(); }, 9000);
 }
 
+
+/* ── 2026-12-21: 効果音(派手め)。音のファイルは使わず、この画面の中で音を作る。新しい予想が出たときと、的中の速報のときに鳴らす。?sfx=0 で鳴らさない
+   配信に乗せるには、OBSのブラウザソースで「OBSで音声を制御する」にチェックを入れる(音量は音声ミキサーの「ブラウザ」で変える) */
+const SFX_ON = Q.get("sfx") !== "0" && !RACE && !YMD;
+let sfxCtx = null;
+function sfxAC() { if (!sfxCtx) { const C = window.AudioContext || window.webkitAudioContext; if (!C) return null; sfxCtx = new C(); } if (sfxCtx.state === "suspended") sfxCtx.resume().catch(() => {}); return sfxCtx; }
+function sfxTone(ac, out, f, t, dur, type, vol, f2) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.05); }
+function sfxPlay(kind) {
+  if (!SFX_ON) return; const ac = sfxAC(); if (!ac) return;
+  const out = ac.createGain(); out.gain.value = 0.5; out.connect(ac.destination); const t = ac.currentTime + 0.05;
+  if (kind === "pick") {   // 新しい予想: ゲームの「アイテム出現」のような、上がっていく3音+きらきら(約0.8秒)
+    [784, 1047, 1319, 1568].forEach((f, i) => sfxTone(ac, out, f, t + i * 0.07, 0.16, "square", 0.18));
+    [2093, 2637, 3136].forEach((f, i) => sfxTone(ac, out, f, t + 0.3 + i * 0.06, 0.25, "triangle", 0.12));
+  } else {   // 的中: ファンファーレ「タタタ・ターン!」と、コインの音(約2.5秒)
+    const N = [[523, 0, 0.12], [523, 0.13, 0.12], [523, 0.26, 0.12], [698, 0.42, 0.7]];
+    N.forEach(([f, d, du]) => { sfxTone(ac, out, f, t + d, du, "square", 0.22); sfxTone(ac, out, f * 2, t + d, du, "triangle", 0.10); });
+    [880, 1047, 1319].forEach(f => sfxTone(ac, out, f, t + 0.42, 1.2, "sawtooth", 0.06));   // 和音で厚く
+    for (let i = 0; i < 6; i++) { sfxTone(ac, out, 988, t + 1.2 + i * 0.16, 0.07, "square", 0.12); sfxTone(ac, out, 1319, t + 1.27 + i * 0.16, 0.18, "square", 0.12); }   // チャリンチャリン
+  }
+}
+const sfxDay = () => jstNow().toISOString().slice(0, 10);
+let sfxSeen = (() => { try { const o = JSON.parse(localStorage.getItem("sfxseen") || "{}"); return o.d === sfxDay() ? new Set(o.k || []) : null; } catch (e) { return null; } })();
+function sfxCheck() {   // 新しい予想が出たら鳴らす(ページを開いたときに出ていた予想では鳴らさない)
+  if (!SFX_ON || !D) return; const ks = (D.picks || []).map(p => `${p.v}-${p.r}`);
+  if (sfxSeen === null) { sfxSeen = new Set(ks); }
+  else { const p = (D.picks || [])[0]; if (p && !sfxSeen.has(`${p.v}-${p.r}`) && !p.win && !(p.dl && toMin(p.dl) - nowMin() < 1)) sfxPlay("pick"); ks.forEach(k => sfxSeen.add(k)); }
+  try { localStorage.setItem("sfxseen", JSON.stringify({ d: sfxDay(), k: [...sfxSeen].slice(-150) })); } catch (e) {}
+}
 
 /* ── 2026-12-20: 1マーク予想を約20秒だけ出す ──
    新しいレースの予想が出たら(1レースに1回だけ)、中継から公式の出走表・直前情報をもらい、デスクの中の1マーク予想で動きを1本だけ計算して流す。
