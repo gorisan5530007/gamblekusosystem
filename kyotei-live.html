@@ -147,6 +147,7 @@ function renderLatest() {
   /* 2026-12-22: 有料の目は締切を過ぎたら出す(締切前に予想していた証拠) */
   if (p.pp && p.pp.length) h += `<div class="paid" style="padding:8px 12px">有料noteの目(締切後に公開)<small>締切前に有料noteで出していた目です</small>` + p.pp.map(g => `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px"><span class="tag" style="background:var(--gold);color:#1c1c1c;min-width:34px;text-align:center">${esc(g.cat)}</span>` + g.L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${(+t.o || 0).toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--ok)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`).join("") + `</div>`;
   else if (p.paid.length) h += `<div class="paid">${p.paid.map(esc).join("・")} あり → noteで公開中<small>目は有料noteで(締切前に追記しています)。締切を過ぎたらここに出します</small></div>`;
+  if (p.sim) h += `<div style="display:flex;align-items:center;gap:6px;margin:8px 0 2px;flex-wrap:wrap"><span class="tag" style="background:#2b6cb0;color:#fff">シミュ1点</span><span style="color:var(--mut);font-size:12px">展開シミュの着順(3周)</span><div class="cb${p.sim.hit ? " hit" : ""}">${boats(p.sim.c)}${p.sim.hit ? `<b style="color:var(--ok)">的中 ${yen(p.sim.pay)}</b>` : ""}</div></div>`;   // 2026-12-22
   if (p.ref) { h += `<div class="ref"><div class="cat" style="margin-top:0"><span style="font-size:14px">参考買い目</span><span style="color:var(--mut);font-size:12px">${p.ref.src === "AI" ? "AIの確率順" : "オッズの人気順(オリ展なし)"}・検証前の目安${(p.ref.odd || []).length ? `・異常オッズで除外 ${p.ref.odd.join(" ")}` : ""}</span></div>` +
       REFC.map(([k, lab]) => { const L = p.ref[k] || []; return L.length ? `<div style="display:flex;align-items:center;gap:5px;margin:3px 0;flex-wrap:wrap"><span class="tag t-${lab}" style="min-width:40px;text-align:center">${lab}</span>` + L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}</span>${t.hit ? `<b style="color:var(--ok);font-size:13px">${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>` : ""; }).join("") + `</div>`; }
   else if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
@@ -172,9 +173,9 @@ function renderNext() {
 function renderScore() {
   const S = D.sum || {}, rows = [];
   /* 2026-12-19: レース数・的中レース・的中率も。有料(★★・★・◎)は目は出さず成績だけ */
-  for (const k of [...PAIDC, ...FREE, ...REFC.map(x => x[1])]) { const s = S[k]; if (!s || !s.n) continue;
+  for (const k of [...PAIDC, ...FREE, ...REFC.map(x => x[1]), "シミュ"]) { const s = S[k]; if (!s || !s.n) continue;
     const roi = s.inv ? Math.round(s.ret / s.inv * 100) : 0, pl = s.ret - s.inv, r = s.r || 0, rh = s.rh || 0;
-    const name = k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:11px">参考</span>${k}` : PAIDC.includes(k) ? `<span style="color:var(--gold)">${k}</span>` : k;
+    const name = k === "シミュ" ? `<span style="color:#7fb3ff">シミュ1点</span>` : k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:11px">参考</span>${k}` : PAIDC.includes(k) ? `<span style="color:var(--gold)">${k}</span>` : k;
     rows.push(`<tr><td>${name}</td><td class="mono">${r}</td><td class="mono">${rh}</td><td class="mono">${r ? Math.round(rh / r * 100) + "%" : "—"}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
   $("scoreT").innerHTML = rows.length ? `<tr><th></th><th>レース</th><th>的中</th><th>的中率</th><th>収支</th><th>回収率</th></tr>` + rows.join("") : `<tr><td style="color:var(--mut);font-weight:500">結果が出たら表示します</td></tr>`;
   const H = [];
@@ -315,6 +316,8 @@ async function m1Show(p) {
   /* 2026-12-21: OBSは1秒10コマで描くので、1マーク予想の中の再生(1コマ最大0.05秒ずつ進む)だと半分の速さになり、20秒ではスタート直後で切れていた。
      ここで実際の時間に合わせて1.8倍速で進める。スタートの5秒前から、全艇が1マークを回り終わるまで流して、最後の形を2.5秒見せて閉じる */
   const S = W.eval("SIM"); try { W.simPause(); } catch (e) {}
+  /* 2026-12-22: 3周走らせた着順を「シミュの1点」として締切前に中継へ送る(結果はデスクとライブの成績に出る)。そのあと画面用に1周へ戻す */
+  try { W.lapExtend(3); const c = (S.lapRes || []).slice(0, 3).map(x => x.b).join("-"); if (/^\d-\d-\d$/.test(c)) fetch(`https://kyotei-proxy.gorisan5530007.workers.dev/?simpick=${p.v}-${p.r}&c=${c}`).catch(() => {}); } catch (e) {}
   try { W.lapExtend(1); } catch (e) {}   // 2026-12-22: 周回の計算は後回しになったので、ここで先に作る
   const t1 = S.t1; S.t = Math.max(S.t0, -5); W.simDraw();
   await new Promise(res => { let last = performance.now(), fin = false;

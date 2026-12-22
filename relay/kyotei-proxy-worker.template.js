@@ -41,6 +41,9 @@ export default {
     const u = new URL(request.url);
     if (u.searchParams.has("mk")) { try { return await mbox(request, env, u, cors); } catch (e) { return new Response("error: " + String(e && e.stack || e).slice(0, 400), { status: 500, headers: cors }); } }   // 2026-12-12: Muse 用の鍵(投稿の材料を読む・投稿済みを記録するだけ)
     if (u.searchParams.has("m1")) { try { return await m1Pages(env, cors, u.searchParams.get("m1")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } }   // 2026-12-20: ライブ画面の1マーク予想用(鍵なし。今日のレースの出走表と直前情報だけ)
+    /* 2026-12-22: ライブ画面(OBS)が計算したシミュレーションの着順(3周)を、締切前に1レース1回だけ受け取る。鍵は使わない(公開ページから送るため)。
+       受け取るのは: 今日の番組にあるレース・締切前・1〜6の違う3艇・まだ届いていないもの だけ */
+    if (u.searchParams.has("simpick")) { try { return await simPick(env, cors, u.searchParams.get("simpick"), u.searchParams.get("c")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } }); } }
     if (u.searchParams.has("live")) { try { return await livePublic(env, cors, u.searchParams.get("ymd")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } }); } }   // 2026-12-16: ライブ配信の画面用(鍵なし・無料の目だけ)
     if (u.searchParams.get("key") !== KEY) return new Response("bad key", { status: 401, headers: cors });
     if (u.searchParams.has("ping")) return new Response("ok " + VERSION, { headers: cors });
@@ -533,6 +536,13 @@ function joinResults(st, R) {
       rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c, o, ev: null, at: f.at, res, pay, win: x && x.c ? x.c : null, ty: "", ng: null, src: f.src });
       const S = sum[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
       if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; } } }
+  /* 2026-12-22: シミュレーションの着順どおりの1点(ライブ画面が締切前に計算して送ったもの) */
+  for (const k in (st.sim || {})) { const f = st.sim[k], [v, r] = k.split("-").map(Number), x = R[k], c = f.c;
+    let res = "待ち", pay = 0; if (x) { if (x.c === c) { res = "的中"; pay = x.pay; } else if (x.c2 === c) { res = "的中"; pay = x.pay2; } else if (!x.c) res = "結果なし"; else res = "はずれ"; }
+    const dlS = ((st.picks || []).find(p => p[1] === v && p[2] === r) || [])[3] || (st.ref && st.ref[k] && st.ref[k].dl) || "";
+    rows.push({ cat: "シミュ", v, r, ven: VEN[v], dl: dlS, c, o: null, ev: null, at: f.at, res, pay, win: x && x.c ? x.c : null, ty: "", ng: null });
+    const S = sum["シミュ"] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
+    if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; } }
   /* 2026-12-04: 基本の買い目が出た目を、単勝(1着の艇)・2連単(1着-2着)で買ったら。同じレースで同じ券は1回だけ */
   const seenB = new Set();
   for (const p of st.picks || []) {
@@ -680,6 +690,17 @@ async function m1Pages(env, cors, q) {
   await cache.put(ckey, new Response(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "max-age=60" } }));
   return new Response(body, { headers: J });
 }
+async function simPick(env, cors, k, c) {
+  const KV = store(env), now = jst(), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
+  if (!/^\d{1,2}-\d{1,2}$/.test(k || "") || !/^[1-6]-[1-6]-[1-6]$/.test(c || "") || new Set(c.split("-")).size !== 3) return J({ error: "形がちがいます" }, 400);
+  const idx = await KV.get(`d:${now.ymd}:idx`, "json"), [v, r] = k.split("-").map(Number), rc = idx && idx.races.find(t => t[0] === v && t[1] === r);
+  if (!rc) return J({ error: "今日のレースにありません" }, 400);
+  if (now.min >= rc[2]) return J({ error: "締切を過ぎています" }, 400);
+  const S = (await KV.get(`sim:${now.ymd}`, "json")) || {};
+  if (S[k]) return J({ ok: true, already: S[k].c });
+  S[k] = { c, at: now.hm }; await KV.put(`sim:${now.ymd}`, JSON.stringify(S), { expirationTtl: 60 * 86400 });
+  return J({ ok: true }); }
+
 async function livePublic(env, cors, ymdQ) {
   const KV = store(env), now = { ...jst() }; if (/^\d{8}$/.test(ymdQ || "") && ymdQ < now.ymd) { now.ymd = ymdQ; now.hm = "23:59"; now.min = 1439; }   // 過去の日(画面の確認用)
   const _u = 0, cache = caches.default, ckey = new Request(`https://live.cache/${now.ymd}`);   // KVの書き込みを増やさないよう、20秒はCloudflareのキャッシュから返す
@@ -715,12 +736,18 @@ async function livePublic(env, cors, ymdQ) {
   for (const k in REF) { const o = byK[k], x = R[k], f = REF[k], hitOf = c => x && x.c ? (x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0) : null;
     const mk = (lab, L) => L.map(([c, od]) => { const p = hitOf(c); const S = sum[lab] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (p !== null) { S.n++; S.inv += 100; S.ret += p; if (p > 0) S.hit++; } return { c, o: od, hit: p === null ? null : p > 0, pay: p || 0 }; });
     o.ref = { src: f.src, h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n), odd: (f.odd || []).map(t => t[0]) }; }
+  /* 2026-12-22: シミュレーションの着順どおりの1点(3連単) */
+  const SIM = (await KV.get(`sim:${now.ymd}`, "json")) || {};
+  for (const k in SIM) { const o = byK[k]; if (!o) continue; const x = R[k], c = SIM[k].c, p = x && x.c ? (x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0) : null;
+    o.sim = { c, at: SIM[k].at, hit: p === null ? null : p > 0, pay: p || 0 };
+    const S = sum["シミュ"] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (p !== null) { S.n++; S.inv += 100; S.ret += p; if (p > 0) S.hit++; } }
   /* 2026-12-19: 区分ごとのレース数(結果が出たもの)と、1点でも当たったレース数 */
   const RS = {}, addR = (cat, k, hit) => { const o = RS[cat] ||= { d: new Set(), h: new Set() }; o.d.add(k); if (hit) o.h.add(k); };
   for (const o of out) { const k = `${o.v}-${o.r}`; if (!o.win) continue;
     for (const t of o.free || []) addR(t.cat, k, t.hit);
     for (const c of o.paid || []) addR(c, k, (o.hitCats || []).includes(c));
-    if (o.ref) for (const [key, lab] of [["h", "本線"], ["o", "抑え"], ["n", "狙い"]]) for (const t of o.ref[key] || []) addR(lab, k, t.hit); }
+    if (o.ref) for (const [key, lab] of [["h", "本線"], ["o", "抑え"], ["n", "狙い"]]) for (const t of o.ref[key] || []) addR(lab, k, t.hit);
+    if (o.sim) addR("シミュ", k, o.sim.hit); }
   for (const c in RS) { const S = sum[c] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; S.r = RS[c].d.size; S.rh = RS[c].h.size; }
   out.sort((a, b) => (a.dl < b.dl ? 1 : a.dl > b.dl ? -1 : 0));
   const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum });
@@ -784,6 +811,7 @@ async function api(request, env, u, cors) {
   if (q.has("results")) { const now = jst(), ymd = /^\d{8}$/.test(q.get("results")) ? q.get("results") : now.ymd;
     let st = (await KV.get(`st:${ymd}`, "json")) || { picks: [] }, R = (await KV.get(`res:${ymd}`, "json")) || {};
     if (!st.picks || !st.picks.length) { const a = await KV.get(`arc:${ymd}`, "json"); if (a) { st = { picks: a.picks || [], ref: a.ref || {} }; R = a.res || R; } }   // 2026-12-20: 消えた日は残した記録から
+    st.sim = (await KV.get(`sim:${ymd}`, "json")) || {};   // 2026-12-22: シミュの1点
     return J({ ymd, now: now.hm, ...joinResults(st, R) }); }
   if (q.has("archive")) { const ymd = q.get("archive"); if (!/^\d{8}$/.test(ymd)) return J({ error: "日付は8けたで" }, 400);   // 2026-12-20: 残した1日分をそのまま返す
     const a = await KV.get(`arc:${ymd}`, "json"); return a ? J(a) : J({ error: "その日の記録はありません" }, 404); }
