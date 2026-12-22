@@ -705,7 +705,9 @@ async function livePublic(env, cors, ymdQ) {
     for (const k in g.paid) { const cs = new Set((st.picks || []).filter(p => `${p[1]}-${p[2]}` === `${g.v}-${g.r}` && p[9] === k).map(p => p[4])); if (x && x.c) { sum[k].n += cs.size; sum[k].inv += 100 * cs.size; } }
     /* 2026-12-19: どの有料区分が当たったか(★★と◎が別の目のとき、当たっていない★★を的中と出さないため) */
     const hitCats = paidHit ? Object.keys(g.paid).filter(k => (st.picks || []).some(p => `${p[1]}-${p[2]}` === `${g.v}-${g.r}` && p[9] === k && isHit(p[4]))) : [];
-    out.push({ v: g.v, r: g.r, ven: g.ven, dl: g.dl, at: g.at, paid: Object.keys(g.paid), free: g.free, win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit, hitCats }); }
+    /* 2026-12-22: 有料(★★・★・◎)の目は、締切を過ぎたら公開する(本当に締切前に予想していた証拠。noteの販売は締切まで) */
+    const closed = g.dl && now.hm > g.dl, pp = closed ? Object.keys(g.paid).map(k => { const seen = new Set(); return { cat: k, L: (st.picks || []).filter(p => `${p[1]}-${p[2]}` === `${g.v}-${g.r}` && p[9] === k && !seen.has(p[4]) && seen.add(p[4])).map(p => ({ c: p[4], o: p[5], hit: x && x.c ? !!isHit(p[4]) : null, pay: x && x.c ? payOf(p[4]) : 0 })) }; }).filter(t => t.L.length) : null;
+    out.push({ v: g.v, r: g.r, ven: g.ven, dl: g.dl, at: g.at, paid: Object.keys(g.paid), free: g.free, win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit, hitCats, pp }); }
   /* 2026-12-19: 参考買い目(本線・抑え・狙い)を全レースに付ける。区分の目がないレースも一覧に出す */
   const REF = st.ref || {}, byK = Object.fromEntries(out.map(o => [`${o.v}-${o.r}`, o]));
   for (const k in REF) { if (byK[k]) continue; const [v, r] = k.split("-").map(Number), rc = races.find(t => t.v === v && t.r === r), x = R[k];
