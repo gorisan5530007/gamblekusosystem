@@ -317,8 +317,8 @@ async function m1Show(p) {
      ここで実際の時間に合わせて1.8倍速で進める。スタートの5秒前から、全艇が1マークを回り終わるまで流して、最後の形を2.5秒見せて閉じる */
   const S = W.eval("SIM"); try { W.simPause(); } catch (e) {}
   /* 2026-12-22: 3周走らせた着順を「シミュの1点」として締切前に中継へ送る(結果はデスクとライブの成績に出る)。そのあと画面用に1周へ戻す */
-  try { W.lapExtend(3); const c = (S.lapRes || []).slice(0, 3).map(x => x.b).join("-"); if (/^\d-\d-\d$/.test(c)) fetch(`https://kyotei-proxy.gorisan5530007.workers.dev/?simpick=${p.v}-${p.r}&c=${c}`).catch(() => {}); } catch (e) {}
   try { W.lapExtend(1); } catch (e) {}   // 2026-12-22: 周回の計算は後回しになったので、ここで先に作る
+  try { const c = (S.lapRes || []).slice(0, 3).map(x => x.b).join("-"); if (/^\d-\d-\d$/.test(c)) fetch(`https://kyotei-proxy.gorisan5530007.workers.dev/?simpick=${p.v}-${p.r}&c=${c}`).catch(() => {}); } catch (e) {}   // 2026-12-23: パソコンが重いので3周はやめ、動画と同じ1周の着順を送る
   const t1 = S.t1; S.t = Math.max(S.t0, -5); W.simDraw();
   await new Promise(res => { let last = performance.now(), fin = false;
     const iv = setInterval(() => { try { const now = performance.now(); S.t = Math.min(t1, S.t + (now - last) / 1000 * 1.8); last = now; W.simDraw();
