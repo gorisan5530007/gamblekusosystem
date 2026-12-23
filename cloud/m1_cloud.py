@@ -79,7 +79,7 @@ def encode(rec, out):
         open(os.path.join(d, f"{i:04d}.jpg"), "wb").write(base64.b64decode(u.split(",", 1)[1]))
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-framerate", "10", "-i", os.path.join(d, "%04d.jpg"),
                     "-vf", "scale=960:600:flags=lanczos,format=yuv420p", "-c:v", "libvpx", "-b:v", "700k", "-crf", "12",
-                    "-deadline", "good", "-cpu-used", "4", "-an", out], check=True)
+                    "-deadline", "realtime", "-cpu-used", "8", "-an", out], check=True)
     return os.path.getsize(out)
 
 
@@ -106,7 +106,9 @@ def main():
     key = relay_key() if not os.environ.get("M1_NOUPLOAD") else ""
     from playwright.sync_api import sync_playwright
     end = time.time() + minutes * 60
-    done = set()
+    done = set(); fails = {}
+    h = now().hour + now().minute / 60
+    if not once and not (7.4 <= h < 23.3): print("レースの時間外なので何もしない"); return
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--disable-dev-shm-usage"])
         page = br.new_page(viewport={"width": 1280, "height": 720})
@@ -129,15 +131,18 @@ def main():
                     todo.append({"v": q["v"], "r": q["r"], "ven": q.get("ven", ""), "dl": q["dl"]})
                 todo.sort(key=lambda q: tomin(q["dl"]))
             for p in todo[:1]:
-                vr = f"{p['v']}-{p['r']}"; done.add(vr)
+                vr = f"{p['v']}-{p['r']}"
                 try:
                     rec = record(page, p)
                     pick = simpick(vr, rec["c"]) if re.fullmatch(r"\d-\d-\d", rec["c"] or "") and not once else "-"
                     out = os.path.join(tempfile.gettempdir(), f"m1_{vr}.webm"); size = encode(rec, out)
                     up = upload(key, vr, out, rec["c"]) if key else "(送らない)"
+                    done.add(vr)
                     print(now().strftime("%H:%M:%S"), f"{p['ven']}{p['r']}R 締切{p['dl']} 着順{rec['c']} 計算{rec['sec']:.0f}秒 コマ{len(rec['frames'])} {size//1024}KB 中継:{up[:60]} 1点:{pick[:60]}", flush=True)
                 except Exception as e:
-                    print(now().strftime("%H:%M:%S"), f"{vr} できず:", str(e)[:200], flush=True)
+                    fails[vr] = fails.get(vr, 0) + 1
+                    if fails[vr] >= 2: done.add(vr)   # 2回だめなら、あきらめて次へ
+                    print(now().strftime("%H:%M:%S"), f"{vr} できず({fails[vr]}回目):", str(e)[:200], flush=True)
                     try: page.close()
                     except Exception: pass
                     page = br.new_page(viewport={"width": 1280, "height": 720})
@@ -145,7 +150,7 @@ def main():
             races = L.get("races") or []
             if races and all(r.get("judged") or tomin(r.get("dl", "00:00")) < nm for r in races) and nm > 20 * 60:
                 print("今日のレースは終わり"); break
-            time.sleep(15)
+            if not todo: time.sleep(15)
         br.close()
 
 
