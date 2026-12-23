@@ -264,12 +264,12 @@ function m1Check() {
   if (M1F && !m1Forced) { m1Forced = true;
     const P = D.picks || [], rc = D.races || [], f = M1F === "now" ? P[0] : P.find(q => `${q.v}-${q.r}` === M1F) || (() => { const x = rc.find(q => `${q.v}-${q.r}` === M1F); return x ? { v: x.v, r: x.r, ven: x.ven, dl: x.dl } : null; })();
     if (!f) { m1Msg("確認用: 出すレースが見つかりません(今日の予想がまだないか、会場番号-Rがちがいます)"); return; }
-    m1Show(f).catch(e => { m1Close(); m1Msg("確認用: 1マーク予想を出せませんでした(" + (e && e.message || e) + ")"); });
+    (M1LOCAL ? m1Show(f) : m1ShowVid(f)).catch(e => { m1Close(); m1Msg("確認用: 1マーク予想を出せませんでした(" + (e && e.message || e) + ")"); });
     return; }
   const p = (D.picks || [])[0]; if (!p) return; const k = `${p.v}-${p.r}`;
   if (m1Seen.has(k) || m1Busy || m1Fail >= 3) return; m1Mark(k);
   if (p.win || (p.dl && toMin(p.dl) - nowMin() < 2)) return;   // 締切の2分前を過ぎたレースは出さない
-  m1Show(p).catch(e => { console.warn("1マーク:", e); m1Fail++; m1Close(); });
+  (M1LOCAL ? m1Show(p) : m1ShowVid(p)).catch(e => { console.warn("1マーク:", e); if (M1LOCAL) m1Fail++; m1Close(); });
 }
 function m1Msg(t) {   // 確認用のときだけ、うまくいかなかった理由を画面の下に10秒出す
   let b = $("m1msg"); if (!b) { b = document.createElement("div"); b.id = "m1msg"; b.style.cssText = "position:absolute;left:20px;right:20px;bottom:60px;z-index:20;background:#5a1e2a;color:#fff;font-size:20px;font-weight:700;padding:10px 16px;border-radius:8px"; document.body.appendChild(b); }
@@ -290,6 +290,30 @@ async function m1Page() {   // 1マーク予想のページはデスクの中に
   return m1Src = JSON.parse(h.slice(i, j));
 }
 function m1Close() { const w = $("m1"); w.style.display = "none"; const f = w.querySelector("iframe"); if (f) { f.src = "about:blank"; f.remove(); } m1Busy = false; if (m1Showing) { m1Showing = false; try { showFlash(); } catch (e) {} } }
+/* 2026-12-23: 配信パソコンがこの画面の中で1マーク予想を計算すると固まる(11:07・12:52)ので、計算は GitHub Actions に任せ、
+   できた動画(中継の ?m1vid)を流すだけにする。動画ができるまで(判定から1〜2分)待ち、締切2分前を過ぎたら出さない。
+   前のようにこの画面で計算したいときは ?m1=local */
+const M1LOCAL = Q.get("m1") === "local", M1VID = "https://kyotei-proxy.gorisan5530007.workers.dev/?m1vid=";
+async function m1ShowVid(p) {
+  m1Busy = true; const vr = `${p.v}-${p.r}`; let ok = false;
+  for (let i = 0; i < 30 && !ok; i++) {
+    if (p.dl && toMin(p.dl) - nowMin() < 2) break;
+    if ((D.picks || [])[0] && `${D.picks[0].v}-${D.picks[0].r}` !== vr && i > 0) { const n = D.picks[0]; if (!m1Seen.has(`${n.v}-${n.r}`)) break; }   // 次のレースの予想が出たらそちらへ
+    try { ok = (await fetch(M1VID + vr + "&q=1&_=" + Date.now()).then(r => r.json())).ok; } catch (e) {}
+    if (!ok) await new Promise(r => setTimeout(r, 10000));
+  }
+  if (!ok) { m1Busy = false; return; }
+  while (flashing) await new Promise(r => setTimeout(r, 1000));
+  const w = $("m1"), v = document.createElement("video");
+  v.muted = true; v.playsInline = true; v.preload = "auto"; v.src = M1VID + vr;
+  v.style.cssText = "position:absolute;left:109px;top:56px;width:1062px;height:664px;background:#0b1220;z-index:1";
+  await new Promise((res, rej) => { const to = setTimeout(() => rej(new Error("video timeout")), 30000); v.oncanplaythrough = () => { clearTimeout(to); res(); }; v.onerror = () => { clearTimeout(to); rej(new Error("video error")); }; w.appendChild(v); });
+  $("m1T").textContent = `${p.ven} ${p.r}R(締切 ${p.dl})`;
+  while (flashing) await new Promise(r => setTimeout(r, 500));
+  m1Showing = true; w.style.display = "block";
+  await new Promise(res => { v.onended = res; v.play().catch(res); setTimeout(res, 60000); });
+  v.remove(); m1Close();
+}
 async function m1Show(p) {
   m1Busy = true; const t0 = Date.now();
   const [j, src] = await Promise.all([fetch(M1API + `${p.v}-${p.r}&_=` + Date.now()).then(r => r.json()), m1Page()]);

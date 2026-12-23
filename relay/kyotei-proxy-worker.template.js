@@ -45,7 +45,18 @@ export default {
        受け取るのは: 今日の番組にあるレース・締切前・1〜6の違う3艇・まだ届いていないもの だけ */
     if (u.searchParams.has("simpick")) { try { return await simPick(env, cors, u.searchParams.get("simpick"), u.searchParams.get("c")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } }); } }
     if (u.searchParams.has("live")) { try { return await livePublic(env, cors, u.searchParams.get("ymd")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } }); } }   // 2026-12-16: ライブ配信の画面用(鍵なし・無料の目だけ)
+    /* 2026-12-23: 1マーク予想の動画(GitHub Actions で作ったもの)。配信パソコンで計算すると固まるため、ライブ画面はこれを流すだけにする。
+       ?m1vid=v-r で動画、&q=1 なら「あるかどうか」だけ返す。置くのは鍵が要る(?key=..&m1vidput=v-r、本文が動画) */
+    if (u.searchParams.has("m1vid")) { const vr = u.searchParams.get("m1vid") || ""; if (!/^\d{1,2}-\d{1,2}$/.test(vr)) return new Response("bad", { status: 400, headers: cors });
+      const k = `m1v:${jst().ymd}:${vr}`;
+      if (u.searchParams.get("q")) { const m = await env.KV.get(k + ":c"); return new Response(JSON.stringify({ ok: !!m, c: m || "" }), { headers: { ...cors, "Content-Type": "application/json" } }); }
+      const b = await env.KV.get(k, "arrayBuffer"); if (!b) return new Response("none", { status: 404, headers: cors });
+      return new Response(b, { headers: { ...cors, "Content-Type": "video/webm", "Cache-Control": "public, max-age=600" } }); }
     if (u.searchParams.get("key") !== KEY) return new Response("bad key", { status: 401, headers: cors });
+    if (u.searchParams.has("m1vidput") && request.method === "POST") { const vr = u.searchParams.get("m1vidput") || ""; if (!/^\d{1,2}-\d{1,2}$/.test(vr)) return new Response("bad", { status: 400, headers: cors });
+      const b = await request.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 20e6) return new Response("size", { status: 400, headers: cors });
+      const k = `m1v:${jst().ymd}:${vr}`; await env.KV.put(k, b, { expirationTtl: 2 * 86400 }); await env.KV.put(k + ":c", (u.searchParams.get("c") || "-").slice(0, 8), { expirationTtl: 2 * 86400 });
+      return new Response("ok " + b.byteLength, { headers: cors }); }
     if (u.searchParams.has("ping")) return new Response("ok " + VERSION, { headers: cors });
     { const a = await api(request, env, u, cors); if (a) return a; }   // ★★のプッシュ通知まわり(通知の宛先の登録・下ごしらえデータの受け取り・状況)
     let target;

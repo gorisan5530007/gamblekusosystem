@@ -1,0 +1,35 @@
+name: 1マーク予想の動画を作る(配信パソコンの代わり)
+# 2026-12-23: 配信パソコンがライブ画面の中で1マーク予想を計算すると固まるので、ここで計算して動画にし、中継へ置く。
+# 1回の実行は約5時間半。朝・昼・夕方に始め、途中で切れても次の回が続きを受け持つ(新しい回が始まると古い回は止まる)。
+on:
+  schedule:
+    - cron: "57 22 * * *"   # 7:57(日本時間)
+    - cron: "23 3 * * *"    # 12:23
+    - cron: "47 8 * * *"    # 17:47
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["cloud/m1_cloud.py", ".github/workflows/m1-cloud.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: m1-cloud
+  cancel-in-progress: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: 用意(動画の道具・日本語の字・ブラウザ操作)
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-noto-cjk >/dev/null
+          pip install -q playwright
+      - name: 予想が出たレースを動画にする
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT_ID: 2e6adc410a8c0d4703611ef5b958cffd
+          CHROME: /usr/bin/google-chrome
+        run: python cloud/m1_cloud.py --minutes 335
