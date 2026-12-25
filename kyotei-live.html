@@ -356,7 +356,11 @@ try { const q = qrcode(0, "M"); q.addData("https://note.com/gamblekusoyarou"); q
 tickClock(); setInterval(tickClock, 1000);
 load(); setInterval(load, 30000);
 /* 2026-12-19: ページを直したとき、OBSを起動し直さなくても反映されるよう、30分ごとに読み直す(速報を出している間は待つ) */
-if (!RACE && !YMD) setInterval(() => { if (!flashing && !m1Busy) location.reload(); }, 30 * 60e3);
+/* 2026-12-25: 読み込み直しに失敗すると真っ黒のまま(BGMだけ)になっていたので、ページが取れるのを確かめてから読み込み直す */
+if (!RACE && !YMD) setInterval(async () => { if (flashing || m1Busy) return;
+  try { const r = await fetch(location.href, { cache: "no-store" }); if (r.ok && (await r.text()).length > 5000) location.reload(); } catch (e) {} }, 30 * 60e3);
+/* 2026-12-25: 配信パソコンの外枠(live_wrap.html)へ「動いている」合図を送る。来なくなったら外枠が読み込み直す */
+if (window.parent !== window) { const beat = () => { try { window.parent.postMessage({ type: "kyotei-live-beat" }, "*"); } catch (e) {} }; beat(); setInterval(beat, 10e3); }
 </script>
 </body>
 </html>
