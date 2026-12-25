@@ -108,6 +108,8 @@ def main():
     end = time.time() + minutes * 60
     done = set(); fails = {}
     h = now().hour + now().minute / 60
+    if not once and 5.0 <= h < 7.8:   # 2026-12-25: 早く起動したら、レースが始まるまで待つ(朝の分が抜けないように)
+        w = (7.8 - h) * 3600; print(f"レースの時間まで {w / 60:.0f} 分待ちます", flush=True); time.sleep(w); h = 7.8
     if not once and not (7.4 <= h < 23.3): print("レースの時間外なので何もしない"); return
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--disable-dev-shm-usage"])
