@@ -201,6 +201,8 @@ button.go{font-size:16px;padding:10px 22px;min-height:44px}
 details.why{margin-top:4px}
 details.why>summary{font-size:12.5px;color:var(--faint);cursor:pointer;padding:4px 0}
 details.why>div{font-size:12.5px;color:var(--sub);line-height:1.7;padding:2px 0 0}
+.vd-parts{margin:10px 0;padding:10px 12px;border:1px solid #F1C232;border-left:5px solid #F1C232;border-radius:10px;font-size:13px;line-height:1.7}
+.vd-parts .vd-note{margin-top:2px}
 .vd-sig{margin-top:10px;padding:10px 12px;background:var(--pos);color:#06240f;border-radius:10px;font-size:13px;line-height:1.6}
 .vd-note{margin-top:6px;font-size:12.5px;color:var(--sub);line-height:1.7}
 .p1{margin-top:12px}
@@ -2705,11 +2707,28 @@ function normalizeCoursesForScratch(){
   live.forEach((l,i)=>{ document.getElementById("crs"+l).value=String(i+1); });
   scr.sort((a,b)=>a-b).forEach((l,i)=>{ document.getElementById("crs"+l).value=String(live.length+i+1); });
 }
+/* 2026-12-27: 大きめの部品交換をした直後の艇(判定は変えず、注意だけ出す)。リング・キャブ・ギヤだけの交換は影響が小さいので出さない。
+   検証(2025/3〜2026/12・約9万レース): 3着内がオッズの見込みより約11%少ない・展示も平均より0.02秒超遅いと約16%少ない */
+const BIG_PARTS=["ピストン","シリンダ","シャフト","電気","キャリボ"];
+function readParts(t,wPos){
+  if(wPos.length!==6) return null;
+  const end=t.slice(wPos[5]).search(/部品交換凡例|スタート展示/);
+  return wPos.map((p,i)=>{ const seg=t.slice(p,i<5?wPos[i+1]:(end<0?p+200:p+end)).replace(/ピストンリング/g,"リング"); return BIG_PARTS.filter(x=>seg.includes(x)); });
+}
+function partsBoxHtml(E){
+  const P=window.__parts; if(!P) return "";
+  const scr=scratchedLanes(), ex=P.exh, v=ex.filter(x=>x), avg=v.reduce((a,x)=>a+x,0)/(v.length||1);
+  const L=P.big.map((ps,i)=>({i,ps,slow:!!ex[i]&&ex[i]-avg>0.02,fav:!!(E&&E.pm&&E.pm[i]>=0.5)})).filter(x=>x.ps.length&&!scr.includes(x.i+1));
+  if(!L.length) return "";
+  return `<div class="vd-parts">`+L.map(x=>`⚠️ <span class="chip" style="width:20px;height:20px;font-size:12px;background:${BC[x.i]};color:${BT[x.i]}">${x.i+1}</span> <b>${x.i+1}号艇 ${x.ps.join("・")}交換${x.slow?"・展示も遅い":""}</b>${x.fav?" (本命なので影響は小さめ)":""}`).join("<br>")
+    +`<div class="vd-note">過去のデータでは、3着内に来た数がオッズの見込みより約11%(展示も遅いと約16%)少なめ。自分で買い目を選ぶときの消しの目安です。★★・★・◎・基本の判定には使っていません。</div></div>`;
+}
 function parseChokuzen(){
   const raw=document.getElementById("paste1").value;
   const t=norm(raw);
   /* 展示タイムは体重(○○.○kg)の直後にある値を拾う。
      前走成績の「6コース .04」などを誤って拾わないようにするため。 */
+  window.__parts=null;
   let m=[], scratched=[];
   const wRx=/(\d{2}\.\d)\s*kg/g;
   const wPos=[]; let wm;
@@ -2749,6 +2768,7 @@ function parseChokuzen(){
   }
   scratched.sort((a,b)=>a-b);
   window.__scratched=scratched.slice();
+  { const big=readParts(t,wPos); window.__parts=big&&m.length===6?{big,exh:m.map(x=>x?parseFloat(x):null)}:null; }
   window.__exst=captureExST(t);
   if(m.length===0){setMsg("msg1","展示タイムが見つかりませんでした。直前情報ページを貼り付けてください。",false);return;}
   const n=Math.min(6,m.length);
@@ -4720,6 +4740,7 @@ function runComboJudge(){
   let h="";
   if(bad.length) h+=`<div class="vd-warn">`+bad.map(([name,st,txt])=>`${st==="ng"?"❌":"⚠️"} <b>${name}</b>: ${String(txt).replace(/</g,"&lt;")}`).join("<br>")+`</div>`;
   h+=verdictTopHtml(E0);
+  if(chokuOk) h+=partsBoxHtml(E0);
 
   /* スリット隊形などの検証済みパターン */
   if(formHit){

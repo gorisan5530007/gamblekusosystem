@@ -90,7 +90,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-27a";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-27b";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -202,6 +202,7 @@ function parseOri(html, kind) {
 }
 
 /* 直前情報(kyotei_before._Doc + parse_before のうち、判定に使う 展示タイム・スタート展示 だけ) */
+const BIG_PARTS = ["ピストン", "シリンダ", "シャフト", "電気", "キャリボ"];
 function parseBefore(html) {
   const rows = []; let cur = [], buf = [], incell = false;
   const [a, b] = tblRange(html, html.indexOf("toban="), html.lastIndexOf("img_boat2_"));   // 選手の表からスタート展示の表まで
@@ -219,7 +220,8 @@ function parseBefore(html) {
       const lane = +cells[0].trim(), rest = cells.slice(1);
       const nums = rest.filter(x => /^-?\d\.\d\d?$/.test(x)).map(parseFloat);
       const exh = nums.find(x => 5.5 <= x && x <= 8.5);
-      boats[lane] = { toban: t[1], exh: exh === undefined ? null : exh, ex_course: null, ex_st: null };
+      const blob = rest.join(" ").replace(/ピストンリング/g, "リング"), parts = BIG_PARTS.filter(p => blob.includes(p));
+      boats[lane] = { toban: t[1], exh: exh === undefined ? null : exh, ex_course: null, ex_st: null, parts };
       continue;
     }
     const b = /\[boat:(\d)\]/.exec(joined);
@@ -231,6 +233,14 @@ function parseBefore(html) {
   }
   order.slice(0, 6).forEach(([bn, st], i) => { if (boats[bn]) { boats[bn].ex_course = i + 1; boats[bn].ex_st = st; } });
   return boats;
+}
+
+/* 2026-12-27: 大きめの部品交換をした直後の艇の注意書き(判定は変えない)。
+   検証(約9万レース): 3着内がオッズの見込みより約11%少ない・展示も平均より0.02秒超遅いと約16%少ない。1着の見込み50%以上の本命はほぼ見込みどおり。リング・キャブ・ギヤだけは影響が小さいので出さない */
+function partsNote(boats, odds) {
+  const e = Object.values(boats).map(b => b.exh).filter(x => x), m = e.reduce((a, b) => a + b, 0) / (e.length || 1), w = odds ? winShare(odds) : {};
+  return Object.keys(boats).sort().filter(l => (boats[l].parts || []).length).map(l => { const b = boats[l];
+    return `${l}号艇 ${b.parts.join("・")}交換${b.exh && b.exh - m > 0.02 ? "・展示も遅い" : ""}${(w[l] || 0) >= 0.5 ? "(本命なので影響は小さめ)" : ""}`; }).join(" / ");
 }
 
 /* 3連単オッズ(kyotei_odds_watch.fetch_odds3t) */
@@ -513,8 +523,9 @@ async function runOne(M, x, ymd, w20, dayBad) {
         if (Object.keys(laps).length === 6 && laps[a] !== undefined) { const rk = 1 + Object.values(laps).filter(v => v < laps[a]).length; if (rk >= 3 && rk <= 4) f.push("頭一周3-4位"); }
         if (t1 === "差され型") f.push("1差され");
         t.ng = f.join("/"); } }
+    let pn = ""; try { pn = partsNote(boats, odds); } catch (e) {}
     const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length, nm2 = res.filter(t => t.k === "万舟").length, nh = res.filter(t => t.k === "◎").length, ng2 = res.filter(t => t.k === "ガチ").length, ne2 = res.filter(t => t.k === "期待値").length;
-    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点・期待値${ne2}点${badS})`, res, rf];
+    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点・期待値${ne2}点${badS})` + (pn ? ` ⚠️${pn}` : ""), res, rf, pn];
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
 }
 
@@ -693,7 +704,7 @@ async function tick(env) {
     /* 2026-12-20: 今日すでに2レース以上で異常オッズとして外した目は、ほかのレースでも外す(同じ人が全レースで買っているため) */
     const dayBad = (() => { const n = {}; for (const f of Object.values(st.ref || {})) for (const t of f.odd || []) n[t[0]] = (n[t[0]] || 0) + 1; return new Set(Object.keys(n).filter(c => n[c] >= 6)); })();   /* 2026-12-21: 2レースでは、1-2-3・1-3-2 などふつうの人気の目が85日中34日で外れてしまう(9/20〜12/13 で確認)。6レース以上なら3日だけ(3-2-1・3-2-4 の大口) */
     G.lctx = { mb: Math.round(dl - now.min), tm: dl, w20: (G.w20 || {})[k] };   // 2026-12-26: 着地の予想オッズ用
-    let [s, msg, res, rf] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k], dayBad); G.lctx = null;
+    let [s, msg, res, rf, pn] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k], dayBad); G.lctx = null;
     try { await G.moved(); } catch (e) {}
     if (q[2] - now.min > AT_EARLY) { st.log.push(`${now.hm} ${VEN[v]}${r}R: 締切が変わったので判定し直す`); continue; }   // 2026-12-27
     try { if (s === "done" || dl - now.min <= 8) await savePages(KV, now, v, r); } catch (e) {}
@@ -725,12 +736,12 @@ async function tick(env) {
       }
       ni.sort((x, y) => x.ex < y.ex ? -1 : x.ex > y.ex ? 1 : 0).forEach(x => items.push({ cat: x.cat, line: x.line }));   // 番号順
       st.sent[k] = sent;
-      if (items.length) notes.push([`${VEN[v]} ${r}R(締切${dlS})${sg ? " 2回目" : ""}${tl ? " 〔" + tl + "〕" : ""}`, items, `${k}-${sg}`]);
+      if (items.length) notes.push([`${VEN[v]} ${r}R(締切${dlS})${sg ? " 2回目" : ""}${tl ? " 〔" + tl + "〕" : ""}`, items, `${k}-${sg}`, pn]);
     }
   }
   if (changed) await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 先に「済み」を残してから通知する(二重に送らないため)
   if (notes.length) {
-    for (const [t, items, k] of notes) { const pr = await sendPushRace(KV, t, items, " ※買う前にオッズを確かめてください", k, `kyotei-analysis-desk.html?race=${k.split("-").slice(0, 2).join("-")}`);
+    for (const [t, items, k, pn] of notes) { const pr = await sendPushRace(KV, t, items, (pn ? ` ⚠️${pn}` : "") + " ※買う前にオッズを確かめてください", k, `kyotei-analysis-desk.html?race=${k.split("-").slice(0, 2).join("-")}`);
       const cs = CATS.filter(c => items.some(x => x.cat === c)).join("・");
       st.log.push(`${jst().hm} 通知 ${cs} ${t}: ${pr.n ? `${pr.sent}/${pr.n}件に送信${(pr.errs || []).length ? "(失敗 " + pr.errs.join(",") + ")" : ""}` : "受け取る宛先なし"}`); }
     st.log = st.log.slice(-200); await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 送れたかを記録
