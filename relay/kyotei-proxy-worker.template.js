@@ -40,7 +40,7 @@ export default {
     if (request.method === "OPTIONS") return new Response(null, { headers: cors });
     const u = new URL(request.url);
     if (u.searchParams.has("mk")) { try { return await mbox(request, env, u, cors); } catch (e) { return new Response("error: " + String(e && e.stack || e).slice(0, 400), { status: 500, headers: cors }); } }   // 2026-12-12: Muse 用の鍵(投稿の材料を読む・投稿済みを記録するだけ)
-    if (u.searchParams.has("m1")) { try { return await m1Pages(env, cors, u.searchParams.get("m1")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } }   // 2026-12-20: ライブ画面の1マーク予想用(鍵なし。今日のレースの出走表と直前情報だけ)
+    if (u.searchParams.has("m1")) { try { return await m1Pages(env, cors, u.searchParams.get("m1"), u.searchParams.get("kv") === "1"); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } }   // 2026-12-20: ライブ画面の1マーク予想用(鍵なし。今日のレースの出走表と直前情報だけ)
     /* 2026-12-22: ライブ画面(OBS)が計算したシミュレーションの着順(3周)を、締切前に1レース1回だけ受け取る。鍵は使わない(公開ページから送るため)。
        受け取るのは: 今日の番組にあるレース・締切前・1〜6の違う3艇・まだ届いていないもの だけ */
     if (u.searchParams.has("simpick")) { try { return await simPick(env, cors, u.searchParams.get("simpick"), u.searchParams.get("c")); } catch (e) { return new Response(JSON.stringify({ error: String(e && e.message || e).slice(0, 200) }), { status: 500, headers: { ...cors, "Content-Type": "application/json" } }); } }
@@ -90,7 +90,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-26a";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-27a";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -402,13 +402,42 @@ async function pcWatch(KV, now) {
 
 /* ── 取りに行く ── */
 const UA = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Accept-Language": "ja,en-US;q=0.7,en;q=0.3" };
+/* 2026-12-27: 締切時刻の変更に付いていく。12/26 の大村は雪で最大71分遅れ、朝の予定のまま判定して★★を全部逃した。
+   公式のオッズ・直前情報のページには、その場の全レースの「締切予定時刻」が載っているので、どうせ読むページから拾う(読みに行く回数は増えない) */
+function noteDl(url, html) {
+  const m = /boatrace\.jp\/owpc\/pc\/race\/(odds3t|beforeinfo)\?rno=(\d+)&jcd=(\d+)&hd=(\d+)/.exec(url); if (!m || m[4] !== G.ymd) return;
+  if (m[1] === "beforeinfo") G.bef = { k: `${+m[3]}-${+m[2]}`, html };   // 1マーク予想用に、判定で読んだ直前情報を使い回す
+  const i = html.indexOf("締切予定時刻"); if (i < 0) return;
+  const t = html.slice(i, i + 4000).replace(/<[^>]*>/g, " ").match(/\b\d{1,2}:\d\d\b/g) || []; if (t.length < 12) return;
+  (G.dln ||= {})[+m[3]] = t.slice(0, 12).map(x => { const [h, n] = x.split(":"); return h * 60 + +n; });
+}
+function applyDl(idx, now) {   // 変わったレース数を返す。idx.races の時刻をその場で書き換える
+  let n = 0; for (const [v, L] of Object.entries(G.dln || {})) {
+    if (L.some((x, i) => i && x <= L[i - 1])) continue;   // 並びがおかしいときは信じない
+    for (const q of idx.races) { if (q[0] !== +v || !L[q[1] - 1] || q[2] === L[q[1] - 1]) continue;
+      const a = q[2], b = L[q[1] - 1]; if (Math.abs(b - a) > 240) continue;
+      q[2] = b; n++; if (b - a > 5 && G.w20) delete G.w20[`${v}-${q[1]}`]; for (const sg of [0, 1]) delete G.tries[`${v}-${q[1]}-${sg}`]; } }
+  G.dln = {}; return n;
+}
+/* 2026-12-27: 1マーク予想(GitHub で計算)の材料の出走表と直前情報を、判定のついでに残す。
+   GitHub 側から頼まれて読みに行くと公式に断られる(403)ことが多かったため */
+async function savePages(KV, now, v, r) {
+  const k = `${v}-${r}`; G.pg ||= {}; if (G.pg[k]) return true;
+  const base = "https://www.boatrace.jp/owpc/pc/race/", ref = base + "index", q = `?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`;
+  const choku = G.bef && G.bef.k === k ? G.bef.html : await getText(base + "beforeinfo" + q, ref);
+  const b = Object.values(parseBefore(choku)); if (b.length < 6 || b.some(x => x.exh === null || x.exh === undefined)) return false;   // 展示がまだ
+  const prog = await getText(base + "racelist" + q, ref);
+  await KV.put(`m1p:${now.ymd}:${k}`, JSON.stringify({ prog, choku }), { expirationTtl: 6 * 3600 }); G.pg[k] = 1; return true;
+}
 async function getText(url, referer) {
   const fresh = /boatrace\.jp/.test(url);   // オッズ・直前情報は毎回取り直す(使い回すと少し前のオッズで判定してしまう)
   const r = await fetch(url, fresh ? { headers: { ...UA, "Referer": referer, "Cache-Control": "no-cache" }, redirect: "follow", cf: { cacheTtl: 0, cacheEverything: false } } : { headers: { ...UA, "Referer": referer }, redirect: "follow", cf: { cacheTtlByStatus: { "200-299": 15, "300-599": 0 }, cacheEverything: true } });
   if (!r.ok) throw new Error("取得 " + r.status);
   const buf = await r.arrayBuffer(), ct = r.headers.get("Content-Type") || "";
   let m = /charset=([\w-]+)/i.exec(ct); if (!m) m = /charset=["']?([\w-]+)/i.exec(new TextDecoder("latin1").decode(buf.slice(0, 3000)));
-  try { return new TextDecoder(m ? m[1] : "utf-8").decode(buf); } catch (e) { return new TextDecoder("utf-8").decode(buf); }
+  let t; try { t = new TextDecoder(m ? m[1] : "utf-8").decode(buf); } catch (e) { t = new TextDecoder("utf-8").decode(buf); }
+  if (fresh) try { noteDl(url, t); } catch (e) {}
+  return t;
 }
 const jst2ymd = dd => new Date(Date.now() + 9 * 3600e3 + dd * 86400e3).toISOString().slice(0, 10).replace(/-/g, "");
 const jst = () => { const d = new Date(Date.now() + 9 * 3600e3); return { ymd: d.toISOString().slice(0, 10).replace(/-/g, ""), min: d.getUTCHours() * 60 + d.getUTCMinutes() + d.getUTCSeconds() / 60, hm: d.toISOString().slice(11, 16) }; };
@@ -627,6 +656,9 @@ async function tick(env) {
   const now = jst();
   try { await pcWatch(KV, now); } catch (e) {}
   if (G.ymd !== now.ymd || !G.idx) { G = { ymd: now.ymd, idx: await KV.get(`d:${now.ymd}:idx`, "json"), ven: {}, tries: {}, last: {}, lastRes: {}, w20: null }; }
+  /* 2026-12-27: 締切の変更を、別の起動やパソコンの送り直しのあとも引き継ぐ */
+  G.moved = async () => { const seen = { ...(G.dln || {}) }, c = G.idx ? applyDl(G.idx, now) : 0; if (c) { await KV.put(`d:${now.ymd}:idx`, JSON.stringify(G.idx), { expirationTtl: 3 * 86400 }); await KV.put(`dlx:${now.ymd}`, JSON.stringify({ ...((await KV.get(`dlx:${now.ymd}`, "json")) || {}), ...seen }), { expirationTtl: 3 * 86400 }); } return c; };
+  try { const fr = await KV.get(`d:${now.ymd}:idx`, "json"); if (fr) G.idx = fr; const dx = await KV.get(`dlx:${now.ymd}`, "json"); if (dx) { G.dln = { ...dx, ...(G.dln || {}) }; await G.moved(); } } catch (e) {}
   const idx = G.idx; if (!idx) return "今日の下ごしらえデータがまだ届いていません";
   try { await resultsTick(KV, now); } catch (e) {}
   /* 2026-12-06: 締切20分前ごろのオッズを取っておく(万舟狙いの絞り込み用)。1回のtickで2レースまで */
@@ -637,6 +669,7 @@ async function tick(env) {
       const o = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index"));
       if (o) { G.w20[`${v}-${r}`] = winShare(o); nw++; }
     }
+    if (await G.moved()) nw++;
     if (nw) await KV.put(`w20:${now.ymd}`, JSON.stringify(G.w20), { expirationTtl: 172800 });
   } catch (e) {}
   const due = idx.races.filter(([v, r, dl]) => dl - now.min <= AT_EARLY && dl > now.min - 1); if (!due.length) return "待機中";
@@ -661,6 +694,9 @@ async function tick(env) {
     const dayBad = (() => { const n = {}; for (const f of Object.values(st.ref || {})) for (const t of f.odd || []) n[t[0]] = (n[t[0]] || 0) + 1; return new Set(Object.keys(n).filter(c => n[c] >= 6)); })();   /* 2026-12-21: 2レースでは、1-2-3・1-3-2 などふつうの人気の目が85日中34日で外れてしまう(9/20〜12/13 で確認)。6レース以上なら3日だけ(3-2-1・3-2-4 の大口) */
     G.lctx = { mb: Math.round(dl - now.min), tm: dl, w20: (G.w20 || {})[k] };   // 2026-12-26: 着地の予想オッズ用
     let [s, msg, res, rf] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k], dayBad); G.lctx = null;
+    try { await G.moved(); } catch (e) {}
+    if (q[2] - now.min > AT_EARLY) { st.log.push(`${now.hm} ${VEN[v]}${r}R: 締切が変わったので判定し直す`); continue; }   // 2026-12-27
+    try { if (s === "done" || dl - now.min <= 8) await savePages(KV, now, v, r); } catch (e) {}
     if (ea && !(s === "done" && res)) continue;   // 2026-12-16: 早めの試しでそろっていなければ、10分前まで何もしない(回数にも数えない)
     /* 2026-12-06: 2回目(5分前)に初めて出る万舟狙いは成績が悪い(検証73%)ので出さない */
     if (res && sg === 1) res = res.filter(t => t.k !== "万舟");
@@ -707,16 +743,19 @@ async function tick(env) {
 const PAID = new Set(["★★", "★", "◎"]);
 /* 2026-12-20: ライブ画面(YouTube)で1マーク予想を動かすための材料。鍵なしで使えるので、今日の一覧にあるレースの公式の出走表と直前情報だけを返す。
    公式サイトへの負担を増やさないよう、同じレースは60秒間Cloudflareのキャッシュから返す(KVには書かない) */
-async function m1Pages(env, cors, q) {
+async function m1Pages(env, cors, q, kvOnly) {
   const m = /^(\d{1,2})-(\d{1,2})$/.exec(q || ""), J = { ...cors, "Content-Type": "application/json; charset=utf-8" };
   if (!m) return new Response(JSON.stringify({ error: "bad race" }), { status: 400, headers: J });
   const v = +m[1], r = +m[2], now = jst();
   const idx = await store(env).get(`d:${now.ymd}:idx`, "json");
   if (!idx || !idx.races.some(([a, b]) => a === v && b === r)) return new Response(JSON.stringify({ error: "not today" }), { status: 404, headers: J });
+  const strip = h => h.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<link[^>]*>/gi, "").replace(/<!--[\s\S]*?-->/g, "").replace(/\s{2,}/g, " ");
+  const sv = await store(env).get(`m1p:${now.ymd}:${v}-${r}`, "json");   // 2026-12-27: 判定のときに残した分があればそれを返す
+  if (sv && sv.prog && sv.choku) return new Response(JSON.stringify({ v, r, ven: VEN[v], ymd: now.ymd, prog: strip(sv.prog), choku: strip(sv.choku), src: "saved" }), { headers: J });
+  if (kvOnly) return new Response(JSON.stringify({ error: "not yet" }), { status: 200, headers: J });
   const cache = caches.default, ckey = new Request(`https://m1.cache/${now.ymd}/${v}-${r}`);
   const hit = await cache.match(ckey); if (hit) return new Response(await hit.text(), { headers: J });
   const jcd = String(v).padStart(2, "0"), ref = "https://www.boatrace.jp/owpc/pc/race/index", base = "https://www.boatrace.jp/owpc/pc/race/";
-  const strip = h => h.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<link[^>]*>/gi, "").replace(/<!--[\s\S]*?-->/g, "").replace(/\s{2,}/g, " ");
   const [prog, choku] = await Promise.all(["racelist", "beforeinfo"].map(k => getText(`${base}${k}?rno=${r}&jcd=${jcd}&hd=${now.ymd}`, ref).then(strip)));
   const body = JSON.stringify({ v, r, ven: VEN[v], ymd: now.ymd, prog, choku });
   await cache.put(ckey, new Response(body, { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "max-age=60" } }));
@@ -826,7 +865,7 @@ async function api(request, env, u, cors) {
   /* 2026-12-15: スマホ版デスクのデータ(STADIUM・RATING・EDGE)。パソコンが毎朝 digest の part=desk で送り、GitHub Actions がここから読んでデスクに入れる */
   if (q.has("deskdata")) { const now = jst(); for (const ymd of [now.ymd, jst2ymd(-1)]) { const s = await KV.get(`d:${ymd}:desk`); if (s) return new Response(s, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } return J({ error: "まだありません" }, 404); }
   if (q.has("status")) { const now = jst(), idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, log: [], picks: [] };
-    return J({ ymd: now.ymd, now: now.hm, races: idx ? idx.races.length : 0, asof: idx ? idx.M.asof : null, done: Object.keys(st.done).length, dn: Object.keys(st.done).filter(k => st.done[k] === 2), log: st.log.slice(-30), picks: st.picks, subs: ((await KV.get("subs", "json")) || []).length, at: AT, at2: AT2, star: VER_STAR }); }
+    return J({ ymd: now.ymd, now: now.hm, races: idx ? idx.races.length : 0, asof: idx ? idx.M.asof : null, done: Object.keys(st.done).length, dn: Object.keys(st.done).filter(k => st.done[k] === 2), log: st.log.slice(-30), picks: st.picks, subs: ((await KV.get("subs", "json")) || []).length, at: AT, at2: AT2, star: VER_STAR, dls: idx ? idx.races.map(([v, r, dl]) => [v, r, dl]) : [] }); }
   if (q.has("run")) { const now = jst(), [v, r] = q.get("run").split("-").map(Number), idx = await KV.get(`d:${now.ymd}:idx`, "json"); if (!idx) return J({ error: "今日の下ごしらえデータがありません" }, 404);
     const x = ((await KV.get(`d:${now.ymd}:${v}`, "json")) || []).find(t => t.r === r); if (!x) return J({ error: "そのレースはありません" }, 404);
     if (q.get("dbg")) { const r2 = String(r).padStart(2, "0"), jcd = String(v).padStart(2, "0"), ref = "https://www.boatrace.jp/owpc/pc/race/index";   // 2026-12-15: 判定が0点続きの調査用(中身を返すだけ)

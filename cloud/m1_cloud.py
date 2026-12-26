@@ -96,6 +96,24 @@ def simpick(vr, c):
     except Exception as e: return str(e)
 
 
+def saved(vr):
+    """2026-12-27: 中継が判定のついでに残した出走表・直前情報があるか(公式を読みに行かずに済む)"""
+    try: return not get_json(f"{RELAY}?m1={vr}&kv=1&_={int(time.time())}").get("error")
+    except Exception: return False
+
+
+def next_run():
+    """2026-12-27: 終わる前に次の回を頼む(決まった時刻の起動は来ないことが多く、12/26 は 20:06〜20:53 が空いた)。
+    concurrency で、この回が終わるまで待ってから始まる"""
+    tok = os.environ.get("GH_TOKEN", "").strip(); repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if not tok or not repo: return
+    req = urllib.request.Request(f"https://api.github.com/repos/{repo}/actions/workflows/m1-cloud.yml/dispatches", data=b'{"ref":"main"}', method="POST",
+                                 headers={**UA, "Authorization": f"Bearer {tok}", "Accept": "application/vnd.github+json"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r: print("次の回を頼みました", r.status, flush=True)
+    except Exception as e: print("次の回を頼めませんでした:", str(e)[:120], flush=True)
+
+
 def tomin(hm): h, m = hm.split(":"); return int(h) * 60 + int(m)
 
 
@@ -106,10 +124,11 @@ def main():
     key = relay_key() if not os.environ.get("M1_NOUPLOAD") else ""
     from playwright.sync_api import sync_playwright
     end = time.time() + minutes * 60
-    done = set(); fails = {}
+    done = set(); fails = {}; nxt = {}; finished = False
     h = now().hour + now().minute / 60
-    if not once and 5.0 <= h < 7.8:   # 2026-12-25: 早く起動したら、レースが始まるまで待つ(朝の分が抜けないように)
-        w = (7.8 - h) * 3600; print(f"レースの時間まで {w / 60:.0f} 分待ちます", flush=True); time.sleep(w); h = 7.8
+    if not once and 2.0 <= h < 7.8:   # 早く起動したら、レースが始まるまで待つ(2026-12-27: 5時から → 2時から。12/26 は 3:56 の回がすぐ終わり、次が 8:54 だった)
+        w = min((7.8 - h) * 3600, end - time.time()); print(f"レースの時間まで {w / 60:.0f} 分待ちます", flush=True); time.sleep(w); h = now().hour + now().minute / 60
+        if h < 7.4: next_run(); return
     if not once and not (7.4 <= h < 23.3): print("レースの時間外なので何もしない"); return
     with sync_playwright() as pw:
         br = pw.chromium.launch(executable_path=os.environ.get("CHROME") or None, args=["--disable-dev-shm-usage"])
@@ -131,9 +150,16 @@ def main():
                     if vr in done or q.get("win") or not q.get("dl"): continue
                     if tomin(q["dl"]) - nm < 2: done.add(vr); continue
                     todo.append({"v": q["v"], "r": q["r"], "ven": q.get("ven", ""), "dl": q["dl"]})
+                # 2026-12-27: オリ展の遅い場は判定が締切3分前になり、計算が間に合わないことがあった。締切9分前から、判定を待たずに計算する
+                have = {f"{q['v']}-{q['r']}" for q in todo}
+                for q in L.get("races") or []:
+                    vr = f"{q['v']}-{q['r']}"
+                    if vr not in done and vr not in have and q.get("dl") and 2 <= tomin(q["dl"]) - nm <= 9: todo.append({"v": q["v"], "r": q["r"], "ven": q.get("ven", ""), "dl": q["dl"]})
+                todo = [q for q in todo if nxt.get(f"{q['v']}-{q['r']}", 0) <= time.time()]
                 todo.sort(key=lambda q: tomin(q["dl"]))
             for p in todo[:1]:
                 vr = f"{p['v']}-{p['r']}"
+                if not once and tomin(p["dl"]) - nm > 4 and not saved(vr): nxt[vr] = time.time() + 30; continue   # まだ材料がない
                 try:
                     rec = record(page, p)
                     pick = simpick(vr, rec["c"]) if re.fullmatch(r"\d-\d-\d", rec["c"] or "") and not once else "-"
@@ -143,17 +169,19 @@ def main():
                     print(now().strftime("%H:%M:%S"), f"{p['ven']}{p['r']}R 締切{p['dl']} 着順{rec['c']} 計算{rec['sec']:.0f}秒 コマ{len(rec['frames'])} {size//1024}KB 中継:{up[:60]} 1点:{pick[:60]}", flush=True)
                 except Exception as e:
                     fails[vr] = fails.get(vr, 0) + 1
-                    if fails[vr] >= 2: done.add(vr)   # 2回だめなら、あきらめて次へ
+                    nxt[vr] = time.time() + 40   # 2026-12-27: すぐやり直しても同じ理由で断られるので、少しおく
+                    if fails[vr] >= 4: done.add(vr)   # 4回だめなら、あきらめて次へ
                     print(now().strftime("%H:%M:%S"), f"{vr} できず({fails[vr]}回目):", str(e)[:200], flush=True)
                     try: page.close()
                     except Exception: pass
                     page = br.new_page(viewport={"width": 1280, "height": 720})
             if once: break
             races = L.get("races") or []
-            if races and all(r.get("judged") or tomin(r.get("dl", "00:00")) < nm for r in races) and nm > 20 * 60:
-                print("今日のレースは終わり"); break
+            if races and all(tomin(r.get("dl", "00:00")) < nm + 2 for r in races) and nm > 20 * 60:
+                print("今日のレースは終わり"); finished = True; break
             if not todo: time.sleep(15)
         br.close()
+    if not once and not finished and now().hour + now().minute / 60 < 22.5: next_run()
 
 
 if __name__ == "__main__":
