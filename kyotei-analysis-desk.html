@@ -2715,13 +2715,15 @@ function readParts(t,wPos){
   const end=t.slice(wPos[5]).search(/部品交換凡例|スタート展示/);
   return wPos.map((p,i)=>{ const seg=t.slice(p,i<5?wPos[i+1]:(end<0?p+200:p+end)).replace(/ピストンリング/g,"リング"); return BIG_PARTS.filter(x=>seg.includes(x)); });
 }
+/* 2026-12-27: チルト(展示タイムのすぐ後ろの数字)。+1.5度以上で展示6コースの艇は、3着内が見込みより約19%少ない(約2,000艇。+1.0度では減らない) */
+function readTilt(t,wPos){ return wPos.map((p,i)=>{ const m=t.slice(p,i<5?wPos[i+1]:p+150).match(/(?:^|[^\d.])[67]\.\d{2}\s+([-+]?\d\.\d)(?!\d)/); return m?parseFloat(m[1]):null; }); }
 function partsBoxHtml(E){
   const P=window.__parts; if(!P) return "";
   const scr=scratchedLanes(), ex=P.exh, v=ex.filter(x=>x), avg=v.reduce((a,x)=>a+x,0)/(v.length||1);
-  const L=P.big.map((ps,i)=>({i,ps,slow:!!ex[i]&&ex[i]-avg>0.02,fav:!!(E&&E.pm&&E.pm[i]>=0.5)})).filter(x=>x.ps.length&&!scr.includes(x.i+1));
+  const L=P.big.map((ps,i)=>({i,ps,slow:!!ex[i]&&ex[i]-avg>0.02,fav:!!(E&&E.pm&&E.pm[i]>=0.5),tl:P.tilt[i]>=1.5&&+document.getElementById("crs"+(i+1)).value===6?P.tilt[i]:0})).filter(x=>(x.ps.length||x.tl)&&!scr.includes(x.i+1));
   if(!L.length) return "";
-  return `<div class="vd-parts">`+L.map(x=>`⚠️ <span class="chip" style="width:20px;height:20px;font-size:12px;background:${BC[x.i]};color:${BT[x.i]}">${x.i+1}</span> <b>${x.i+1}号艇 ${x.ps.join("・")}交換${x.slow?"・展示も遅い":""}</b>${x.fav?" (本命なので影響は小さめ)":""}`).join("<br>")
-    +`<div class="vd-note">過去のデータでは、3着内に来た数がオッズの見込みより約11%(展示も遅いと約16%)少なめ。自分で買い目を選ぶときの消しの目安です。★★・★・◎・基本の判定には使っていません。</div></div>`;
+  return `<div class="vd-parts">`+L.map(x=>`⚠️ <span class="chip" style="width:20px;height:20px;font-size:12px;background:${BC[x.i]};color:${BT[x.i]}">${x.i+1}</span> <b>${x.i+1}号艇 ${[x.ps.length?x.ps.join("・")+"交換"+(x.slow?"・展示も遅い":""):"",x.tl?`チルト+${x.tl.toFixed(1)}で6コース`:""].filter(y=>y).join("・")}</b>${x.fav?" (本命なので影響は小さめ)":""}`).join("<br>")
+    +`<div class="vd-note">過去のデータでは、3着内に来た数がオッズの見込みより${[L.some(x=>x.ps.length)?"部品交換の直後は約11%(展示も遅いと約16%)":"",L.some(x=>x.tl)?"チルト+1.5度以上の6コースは約19%":""].filter(y=>y).join("、")}少なめ。自分で買い目を選ぶときの消しの目安です。★★・★・◎・基本の判定には使っていません。</div></div>`;
 }
 function parseChokuzen(){
   const raw=document.getElementById("paste1").value;
@@ -2768,7 +2770,7 @@ function parseChokuzen(){
   }
   scratched.sort((a,b)=>a-b);
   window.__scratched=scratched.slice();
-  { const big=readParts(t,wPos); window.__parts=big&&m.length===6?{big,exh:m.map(x=>x?parseFloat(x):null)}:null; }
+  { const big=readParts(t,wPos); window.__parts=big&&m.length===6?{big,tilt:readTilt(t,wPos),exh:m.map(x=>x?parseFloat(x):null)}:null; }
   window.__exst=captureExST(t);
   if(m.length===0){setMsg("msg1","展示タイムが見つかりませんでした。直前情報ページを貼り付けてください。",false);return;}
   const n=Math.min(6,m.length);

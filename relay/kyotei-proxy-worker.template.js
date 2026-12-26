@@ -90,7 +90,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-27b";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-27c";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -221,7 +221,8 @@ function parseBefore(html) {
       const nums = rest.filter(x => /^-?\d\.\d\d?$/.test(x)).map(parseFloat);
       const exh = nums.find(x => 5.5 <= x && x <= 8.5);
       const blob = rest.join(" ").replace(/ピストンリング/g, "リング"), parts = BIG_PARTS.filter(p => blob.includes(p));
-      boats[lane] = { toban: t[1], exh: exh === undefined ? null : exh, ex_course: null, ex_st: null, parts };
+      const xi = rest.findIndex(x => exh !== undefined && /^\d\.\d\d?$/.test(x) && parseFloat(x) === exh), tl = xi >= 0 ? rest[xi + 1] || "" : "";   // 2026-12-27: チルトは展示タイムのすぐ右のマス
+      boats[lane] = { toban: t[1], exh: exh === undefined ? null : exh, ex_course: null, ex_st: null, parts, tilt: /^[-+]?\d\.\d$/.test(tl) ? parseFloat(tl) : null };
       continue;
     }
     const b = /\[boat:(\d)\]/.exec(joined);
@@ -236,11 +237,14 @@ function parseBefore(html) {
 }
 
 /* 2026-12-27: 大きめの部品交換をした直後の艇の注意書き(判定は変えない)。
+   チルト+1.5度以上で展示6コースの艇(約2,000艇): 3着内が見込みより約19%少ない(+1.0度では減らない)。
    検証(約9万レース): 3着内がオッズの見込みより約11%少ない・展示も平均より0.02秒超遅いと約16%少ない。1着の見込み50%以上の本命はほぼ見込みどおり。リング・キャブ・ギヤだけは影響が小さいので出さない */
 function partsNote(boats, odds) {
   const e = Object.values(boats).map(b => b.exh).filter(x => x), m = e.reduce((a, b) => a + b, 0) / (e.length || 1), w = odds ? winShare(odds) : {};
-  return Object.keys(boats).sort().filter(l => (boats[l].parts || []).length).map(l => { const b = boats[l];
-    return `${l}号艇 ${b.parts.join("・")}交換${b.exh && b.exh - m > 0.02 ? "・展示も遅い" : ""}${(w[l] || 0) >= 0.5 ? "(本命なので影響は小さめ)" : ""}`; }).join(" / ");
+  return Object.keys(boats).sort().map(l => { const b = boats[l], t = [];
+    if ((b.parts || []).length) t.push(`${b.parts.join("・")}交換${b.exh && b.exh - m > 0.02 ? "・展示も遅い" : ""}`);
+    if (b.tilt >= 1.5 && b.ex_course === 6) t.push(`チルト+${b.tilt.toFixed(1)}で6コース`);
+    return t.length ? `${l}号艇 ${t.join("・")}${(w[l] || 0) >= 0.5 ? "(本命なので影響は小さめ)" : ""}` : ""; }).filter(Boolean).join(" / ");
 }
 
 /* 3連単オッズ(kyotei_odds_watch.fetch_odds3t) */
