@@ -203,6 +203,8 @@ details.why>summary{font-size:12.5px;color:var(--faint);cursor:pointer;padding:4
 details.why>div{font-size:12.5px;color:var(--sub);line-height:1.7;padding:2px 0 0}
 .vd-parts{margin:10px 0;padding:10px 12px;border:1px solid #F1C232;border-left:5px solid #F1C232;border-radius:10px;font-size:13px;line-height:1.7}
 .vd-parts .vd-note{margin-top:2px}
+.asi{display:inline-block;flex:none;font-size:11px;font-weight:700;line-height:1;padding:3px 5px;border-radius:6px;white-space:nowrap;border:1px solid currentColor}
+.asi.g{color:#2E9E5B}.asi.b{color:#E25B6E}
 .vd-sig{margin-top:10px;padding:10px 12px;background:var(--pos);color:#06240f;border-radius:10px;font-size:13px;line-height:1.6}
 .vd-note{margin-top:6px;font-size:12.5px;color:var(--sub);line-height:1.7}
 .p1{margin-top:12px}
@@ -2734,6 +2736,22 @@ function makuriMemo(){
 }
 /* 2026-12-27: 強風で1号艇が割高な7会場の注意。判定には使わない。根拠: プロジェクト「検証_風と波の深掘り」(2026-01-26〜12-13、選ぶのに使っていない期間) */
 const KAZE_VEN=["戸田","浜名湖","常滑","びわこ","鳴門","若松","芦屋"];
+/* 2026-12-28: 足の印(直線とまわり足の両方を見る)。判定には使わない。根拠: プロジェクト「検証_直線とまわり足を重く見る」(70,694レース)
+   2=両方1位 1=両方2位以内 -1=両方5〜6位 0=なし。6艇とも直線・まわり足があるときだけ(null = 出せない)。順位は「自分より速い艇の数+1」 */
+function asiMarks(){
+  const od=(typeof origData!=="undefined")?origData:[]; if(od.length!==6) return null;
+  const T=od.map(x=>x?+x.turn:0), S=od.map(x=>x?+x.straight:0); if(![...T,...S].every(x=>x>0)) return null;
+  const rk=(A,i)=>1+A.filter(y=>y<A[i]).length;
+  return T.map((_,i)=>{ const t=rk(T,i), s=rk(S,i); return t===1&&s===1?2:t<=2&&s<=2?1:t>=5&&s>=5?-1:0; });
+}
+const asiTag=m=>m===2?'<span class="asi g">足◎</span>':m===1?'<span class="asi g">足○</span>':m===-1?'<span class="asi b">足×</span>':"";
+function asiNote(M){
+  if(!M) return ""; const k=[];
+  if(M.includes(2)) k.push("<b>足◎</b> 直線・まわり足とも1位(単勝の回収率 平均約91%。1号艇が多いので外の艇はこれより低め)");
+  if(M.includes(1)) k.push("<b>足○</b> 両方2位以内");
+  if(M.includes(-1)) k.push("<b>足×</b> 両方5〜6位。頭は消し(同 約49%)");
+  return k.length?`<div class="vd-note">${k.join(" / ")}。目安で、判定には使っていません。</div>`:"";
+}
 function kazeBoxHtml(){
   const v=document.getElementById("venue").value, w=gv("wspd"); if(!KAZE_VEN.includes(v)||!(w>=5)) return "";
   return `<div class="vd-parts">⚠️ <b>強風注意: ${v}・風${w}m → 1号艇が割高</b><div class="vd-note">この会場を含む7会場は、風5m以上だと1号艇の1着がオッズの見込み約50%に対して実際は約45%(1,773レース)。1号艇の単勝の回収率は${w>=7?"風7m以上で約69%":w>=6?"風6mで約76%":"風5mで約79%"}。そのぶん2・3号艇が来ますが、単勝は93〜94%で、風だけを理由に買っても勝てる形ではありません。★★・★・◎・基本と単勝(試し)の判定には使っていません。</div></div>`;
@@ -4919,9 +4937,9 @@ function verdictTopHtml(E){
   const v=(document.getElementById("venue")||{}).value||"", rn=(document.getElementById("rno")||{}).value||"";
   const race=`${v}${rn?" "+rn+"R":""}`.trim()||"このレース";
   const chip=i=>`<span class="chip" style="width:22px;height:22px;font-size:12px;background:${BC[i]};color:${BT[i]}">${i+1}</span>`;
-  const p1Html=()=>{ const mx=Math.max(...E.pn);
+  const p1Html=()=>{ const mx=Math.max(...E.pn), AM=asiMarks();
     return `<div class="p1"><div class="p1-t">補正後の1着率 <span style="color:var(--faint)">(右はオッズから見た1着率)</span></div>`
-      +[0,1,2,3,4,5].filter(i=>E.pm[i]>0).map(i=>`<div class="p1-r">${chip(i)}<span class="v">${(E.pn[i]*100).toFixed(0)}%</span><div class="bar"><div style="width:${(E.pn[i]/mx*100).toFixed(0)}%"></div></div><span class="mk">オッズ ${(E.pm[i]*100).toFixed(0)}%</span></div>`).join("")+`</div>`; };
+      +[0,1,2,3,4,5].filter(i=>E.pm[i]>0).map(i=>`<div class="p1-r">${chip(i)}<span class="v">${(E.pn[i]*100).toFixed(0)}%</span><div class="bar"><div style="width:${(E.pn[i]/mx*100).toFixed(0)}%"></div></div><span class="mk">オッズ ${(E.pm[i]*100).toFixed(0)}%</span>${AM&&AM.some(x=>x)?`<span style="flex:none;width:40px;text-align:right">${asiTag(AM[i])}</span>`:""}</div>`).join("")+asiNote(AM)+`</div>`; };
   if(!E) return `<div class="vd-head"><div class="vd-race">${race}</div><div class="vd-call">オッズが取れていません</div>`
     +`<div class="vd-sub">3連単オッズが取れていないため、★★・◎・★・基本の買い目は出せません。</div></div>`;
   if(!E.useOri){
