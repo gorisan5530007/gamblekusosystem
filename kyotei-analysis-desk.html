@@ -1423,6 +1423,7 @@ function parseSyussou(){
     document.getElementById("st"+i).value=st||"0.17";
     if(!st)noST.push(i);
     document.getElementById("nat"+i).value=num(h[4])||"0";
+    (window.__nat2=window.__nat2||[])[idx]=num(h[5])?+h[5]:null;   /* 全国2連率(単勝の計算で使う) */
     document.getElementById("loc"+i).value=num(h[7])||"0";
     document.getElementById("mot"+i).value=num(h[11])||"35";
     (window.__mno=window.__mno||[])[idx]=num(h[10])?+h[10]:null;   /* モーター番号(強さ指数で使う) */
@@ -2739,6 +2740,90 @@ function makuriBoxHtml(){
     if(x.lv===0) return `${h}すぐ外の ${ch(x.b)} は弱めで一周も遅い → <b>捲りを頭にするなら2着から外す</b>`;
     return `${h}すぐ外の ${ch(x.b)} は強い${x.lv===3?"＋一周も速い":x.lv===2?"(一周は速くない)":"(一周はまだ)"} → <b>${x.a}-${x.b} ${x.lv===3?"に注意":"も候補"}</b>`; }).join("<br>")
     +`<div class="vd-note">捲りが決まったとき、すぐ外が2着に来た割合は、強くて一周も速いと44〜53%、弱くて一周も速くないと18〜25%。${L.some(x=>x.lv===3)?"2連単の回収率は約94%(83〜105)で、これだけで勝てる形ではありません。":""}判定には使っていません。</div></div>`;
+}
+/* ── 2026-12-27: 単勝(勾配ブースティング)。影の運用(kyotei_shadow.py)の「単勝11分前・5分前」と同じ計算をデスクの中で行う。公開・通知には使わない ──
+   条件(2026-12-27 に固定): 1着の確率(AI) ÷ 着地オッズから見た1着の見込み が 1.2以上、かつ見込み10%以上。
+   影の運用との違い: 約8分前のオッズが手元にないので「オッズの動き」は0として計算する(過去2か月の比較で338点中320点が同じ目) */
+const TANSHO={W:1.2,P:0.10,src:["assets/tansho_model.js","https://kyotei-site.gorisan5530007.workers.dev/assets/tansho_model.js"]};
+function tanshoDec(M){
+  if(M._d) return M._d; const D={}, b=(s,T)=>{ const x=atob(s), u=new Uint8Array(x.length); for(let i=0;i<x.length;i++) u[i]=x.charCodeAt(i); return new T(u.buffer); };
+  for(const k in M.t){ const o=M.t[k]; D[k]={n:o.n,k:o.k,f:b(o.f,Int8Array),l:b(o.l,Int8Array),r:b(o.r,Int8Array),m:b(o.m,Int8Array),th:b(o.th,Float64Array),v:b(o.v,Float64Array)}; }
+  return M._d=D;
+}
+/* X: 6艇×31項目(分からない値は NaN), RC: 9項目, Op: 120通りのオッズ(PERM の順), mb: 締切まで何分, tag: "T11"/"T5"/null(null = 着地の予測をしない) */
+function tanshoCalc(M,X,RC,Op,mb,tag){
+  const T=tanshoDec(M), F=Math.fround, LG=p=>Math.log(Math.max(p,1e-9)), PERM=[], IDX={};
+  for(let a=0;a<6;a++) for(let b=0;b<6;b++) for(let d=0;d<6;d++) if(a!==b&&b!==d&&a!==d){ IDX[a*36+b*6+d]=PERM.length; PERM.push([a,b,d]); }
+  const tree=(o,x)=>{ let s=0; for(let t=0;t<o.n;t++){ const z=t*o.k; let c=0; for(;;){ const f=o.f[z+c]; if(f<0) break; const v=x[f], na=v!==v; let go;
+      if(na&&(o.m[z+c]&2)) go=(o.m[z+c]&1)===1; else go=(na?0:v)<=o.th[z+c]; c=go?o.l[z+c]:o.r[z+c]; } s+=o.v[z+c]; } return s; };
+  const sm=s=>{ const m=Math.max(...s), e=s.map(x=>Math.exp(x-m)), t=e.reduce((a,b)=>a+b,0); return e.map(x=>x/t); };
+  const N=31, KEEP=[...Array(N).keys()].filter(j=>j!==25), KEY=[17,7,8,9,3,28,1,29].map(j=>KEEP.indexOf(j)), EXTRA=[17,29,2,18,4];
+  X=X.map(r=>r.map(v=>F(v))); RC=RC.map(v=>F(v));
+  const mean=[]; for(let j=0;j<N;j++){ let s=0,n=0; for(let i=0;i<6;i++) if(X[i][j]===X[i][j]){ s=F(s+X[i][j]); n++; } mean.push(n?F(s/n):NaN); }
+  const XR=X.map(r=>r.map((v,j)=>F(v-mean[j]))), XF=X.map((r,i)=>[...KEEP.map(j=>XR[i][j]),...EXTRA.map(j=>r[j])]);
+  const cond=q=>{ const p1=[0,0,0,0,0,0], p12=Array.from({length:6},()=>[0,0,0,0,0,0]); PERM.forEach(([a,b],i)=>{ p1[a]+=q[i]; p12[a][b]+=q[i]; });
+    return [p1,p12.map((r,a)=>r.map(v=>v/Math.max(p1[a],1e-15))),q.map((v,i)=>v/Math.max(p12[PERM[i][0]][PERM[i][1]],1e-15))]; };
+  const pair=(p1,a,b)=>{ const A=XF[a],B=XF[b]; return [...B,...KEY.map(k=>F(B[k]-A[k])),...RC,a,b,b-a,F(LG(p1[b])),F(LG(p1[a]))]; };
+  const prob=q=>{ const [p1,p2,p3]=cond(q), mx=LG(Math.max(...p1)), l1=LG(p1[0]), out=new Array(120);
+    const P1=sm([0,1,2,3,4,5].map(l=>tree(T.p0,[...XF[l],...RC,l,F(LG(p1[l])),F(mx),F(l1)])+LG(p1[l])));
+    for(let a=0;a<6;a++){ const cb=[0,1,2,3,4,5].filter(x=>x!==a), P2=sm(cb.map(b=>{ const o=LG(p2[a][b]); return tree(T.p1,[...pair(p1,a,b),F(o)])+o; }));
+      cb.forEach((b,j)=>{ const cc=cb.filter(x=>x!==b), P3=sm(cc.map(c=>{ const o=LG(p3[IDX[a*36+b*6+c]]); return tree(T.p2,[...pair(p1,a,c),...KEY.slice(0,5).map(k=>F(XF[c][k]-XF[b][k])),b,F(o)])+o; }));
+        cc.forEach((c,k)=>{ out[IDX[a*36+b*6+c]]=P1[a]*P2[j]*P3[k]; }); }); }
+    return out; };
+  const nz=o=>{ const v=o.map(x=>1/x), s=v.reduce((a,b)=>a+b,0); return v.map(x=>x/s); };
+  let Oh=Op.slice();
+  if(tag){ const Q=nz(Op), pp=prob(Q), [th,mu,sd]=M.lin, g=X.map(r=>{ let s=0; for(let j=0;j<17;j++){ const z=(r[j]-mu[j])/sd[j]; if(z===z) s+=z*th[j+1]; } return Math.exp(s); });
+    let lp=Q.map((v,i)=>v*g[PERM[i][0]]*Math.pow(g[PERM[i][1]],.69)*Math.pow(g[PERM[i][2]],.5)); { const s=lp.reduce((a,b)=>a+b,0); lp=lp.map(x=>x/s); }
+    const p1=cond(Q)[0], L=p1.map(LG), rk=new Array(120); Q.map((v,i)=>i).sort((a,b)=>Q[b]-Q[a]||a-b).forEach((i,k)=>{ rk[i]=k; });
+    const mxl=LG(Math.max(...p1)), TI=Math.log(Op.reduce((a,o)=>a+1/o,0));
+    Oh=Op.map((o,i)=>{ const [a,b,d]=PERM[i], x=[LG(Q[i]),Math.log(o),rk[i],0,LG(pp[i])-LG(Q[i]),LG(lp[i])-LG(Q[i]),L[a],L[b],L[d],0,0,XR[a][17],XR[b][17],XR[d][17],
+        XR[a][7],XR[b][7],XR[a][30],XR[b][30],XR[a][29],XR[b][29],XR[a][8],XR[b][8],a,b,d,mb,mxl,RC[7],RC[0],RC[1],RC[8],TI].map(F);
+      return o*Math.exp(tree(T[tag],x)); }); }
+  const qh=nz(Oh); return {ai:cond(prob(qh))[0], mk:cond(qh)[0], land:Oh};
+}
+let tanshoLoading=null;
+function tanshoLoad(){   /* モデル(約3MB)は、オリ展がそろったレースを判定したときに初めて読み込む */
+  if(window.TANSHO_M) return Promise.resolve(window.TANSHO_M);
+  if(tanshoLoading) return tanshoLoading;
+  const one=src=>new Promise((ok,ng)=>{ const s=document.createElement("script"); s.src=src; s.onload=()=>window.TANSHO_M?ok(window.TANSHO_M):ng(new Error("読めません")); s.onerror=()=>ng(new Error("読み込めません")); document.head.appendChild(s); });
+  tanshoLoading=one(TANSHO.src[0]).catch(()=>one(TANSHO.src[1])).catch(e=>{ tanshoLoading=null; throw e; });
+  return tanshoLoading;
+}
+/* 画面の値から材料を作る。戻り値は {X,RC,Op,mb,tag,final} か、作れない理由の文字 */
+function tanshoMaterial(){
+  const val=id=>((document.getElementById(id)||{}).value||"").trim(), num=x=>{ const v=parseFloat(x); return isNaN(v)?NaN:v; };
+  if(scratchedLanes().length) return "欠場の艇があるレースは対象外です";
+  const crs=[1,2,3,4,5,6].map(i=>+val("crs"+i)), x=curRaceForRating(crs), v=x.v; if(!v||typeof RATING==="undefined") return "強さ指数がありません";
+  const RAW=[1,2,3,4,5,6].map(edgeFeatures); if(!RAW.every(r=>r._ori)) return "オリジナル展示が6艇分そろったレースだけが対象です";
+  const Op=[]; for(let a=1;a<7;a++) for(let b=1;b<7;b++) for(let d=1;d<7;d++) if(a!==b&&b!==d&&a!==d){ const o=parseFloat(oddsMap[`${a}-${b}-${d}`]); if(!(o>0)) return "3連単オッズが120通りそろっていません"; Op.push(o); }
+  const t=norm(val("paste1")||val("comboChoku")), kg=[...t.matchAll(/(\d{2}\.\d)\s*kg/g)].slice(0,6).map(m=>+m[1]), wPos=[...t.matchAll(/(\d{2}\.\d)\s*kg/g)].slice(0,6).map(m=>m.index+m[0].length);
+  const tilt=wPos.length===6?readTilt(t,wPos):[], prop=wPos.map((p,i)=>/(?:^|\s)新(?:\s|$)/.test(t.slice(p,i<5?wPos[i+1]:p+150))?1:0), ex=[1,2,3,4,5,6].map(i=>{ const e=num(val("exh"+i)); return e>6&&e<8?e:NaN; });
+  const exv=ex.filter(e=>e===e), em=exv.reduce((a,b)=>a+b,0)/(exv.length||1), G={A1:4,A2:3,B1:2,B2:1}, F=["mex30","madj30","m2","exst_vs_usual","mparts","last3","pex10","lap_z","turn_z","straight_z","exhibition_z","m_lap_z","m_turn_z","m_straight_z","p_lap_z","p_turn_z","p_straight_z"], nn=z=>z==null||isNaN(z)?NaN:+z;
+  const X=x.e.map((b,i)=>{ const mk=v+"-"+b.mno, rate=(RATING.A[b.toban]!=null?RATING.A[b.toban]:0.35*((b.nat||5)-5))+((RATING.B[b.toban]||[])[crs[i]-1]||0)+(RATING.M[mk]!=null?RATING.M[mk]:0.015*((b.motor||35)-35));
+    return [...F.map(k=>nn(RAW[i][k])),rate,nn(G[b.grade]),nn(b.nat),nn((window.__nat2||[])[i]),nn(b.loc),nn(b.motor),nn(b.boat),nn(kg.length===6?kg[i]:null),NaN,nn(tilt[i]),prop[i]||0,crs[i],nn((window.__exst||[])[i]),ex[i]-em]; });
+  const g=re=>{ const m=t.match(re); return m?+m[1]:NaN; }, rn=+val("rno");
+  const dls=(norm(val("comboProg")).replace(/\s+/g," ").match(/締切予定時刻((?:\s*\d{1,2}:\d{2}){1,12})/)||[])[1], day=val("comboDate2").replace(/-/g,"");
+  let dl=dls?(dls.match(/\d{1,2}:\d{2}/g)||[])[rn-1]:null; if(!dl&&(!day||day===todayYmd())){ const h=TL.find(z=>z.v===v&&z.r===rn); if(h) dl=h.dl; }
+  const dm=dl?+dl.split(":")[0]*60+ +dl.split(":")[1]:NaN, n=new Date(), nm=n.getHours()*60+n.getMinutes(), mb=(!day||day===todayYmd())&&dm===dm?dm-nm:-1;
+  const M=window.TANSHO_M, w=M&&M.wr[v+"-"+val("widx")], RC=[v,num(val("wspd")),num(val("wave")),w==null?NaN:w,(t?/安定板使用/.test(t):val("stab")==="1")?1:0,g(/気温[\s:]*([\d.]+)/),g(/水温[\s:]*([\d.]+)/),dm,rn];
+  return {X,RC,Op,mb,tag:mb<0?null:mb>=8?"T11":"T5",final:mb<0};
+}
+function tanshoHtml(o,m){
+  const ch=i=>`<span class="chip" style="width:22px;height:22px;font-size:12px;background:${BC[i]};color:${BT[i]}">${i+1}</span>`, pc=x=>(x*100).toFixed(0)+"%";
+  const L=[0,1,2,3,4,5].map(i=>({i,ai:o.ai[i],mk:o.mk[i],r:o.ai[i]/o.mk[i]})), P=L.filter(x=>x.r>=TANSHO.W&&x.mk>=TANSHO.P), just=!m.final&&((m.mb>=9&&m.mb<=14)||(m.mb>=3&&m.mb<=7));
+  const when=m.final?"締切後のオッズで計算":just?`締切${m.mb}分前のオッズで判定`:`締切${m.mb}分前のオッズ。判定は締切9〜14分前か3〜7分前にもう一度取得して見てください`;
+  return `<div class="pk ${P.length?"pk-aa":"pk-empty"}" style="margin:10px 0"><div class="pk-h"><b>単勝(試し)</b><span class="pk-n">${P.length?`${P.length}点・${P.length*100}円`:"なし"}</span></div><div class="pk-cond">${when}</div>`
+    +P.map(x=>`<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 0">${ch(x.i)}<b style="font-size:18px;white-space:nowrap">${x.i+1}号艇</b><b style="white-space:nowrap">割安度${x.r.toFixed(2)}</b><span style="color:var(--faint);font-size:12px;white-space:nowrap">AI ${pc(x.ai)} / オッズの見込み ${pc(x.mk)}</span></div>`).join("")
+    +`<details class="why"><summary>6艇の数字と条件</summary><div>${L.map(x=>`${ch(x.i)} AI ${pc(x.ai)} / オッズ ${pc(x.mk)}・割安度${x.r.toFixed(2)}${x.r>=TANSHO.W&&x.mk<TANSHO.P?"(見込み10%未満なので対象外)":""}`).join("<br>")}<br>条件: 割安度${TANSHO.W}以上・オッズの見込み${TANSHO.P*100}%以上。検証: 締切11分前 836点・118.0%(90%の幅 103〜134)、その後の12/14〜12/26 175点・115.9%(81〜154)。まだ点数が少なく、確かめている途中です。単勝は売上が少ないので、大きく買うとオッズが下がります。スマホの通知・note・配信には出していません。</div></details></div>`;
+}
+let tanshoSeq=0;
+async function tanshoRender(){
+  const el=document.getElementById("tanshoBox"); if(!el) return; const me=++tanshoSeq, note=s=>{ if(me===tanshoSeq) el.innerHTML=`<div class="pk pk-empty" style="margin:10px 0"><b>単勝(試し)</b> <span class="pk-none">${s}</span></div>`; };
+  try{ let m=tanshoMaterial(); if(typeof m==="string"){ note(m); return; }
+    if(!window.TANSHO_M){ note("計算の準備中…"); await tanshoLoad(); m=tanshoMaterial(); if(typeof m==="string"){ note(m); return; } }
+    const o=tanshoCalc(window.TANSHO_M,m.X,m.RC,m.Op,Math.max(m.mb,0),m.tag); if(me!==tanshoSeq) return; if(!o.ai.every(x=>x>=0&&x<=1)){ note("計算できませんでした"); return; }
+    window.__tansho={...o,m}; el.innerHTML=tanshoHtml(o,m); }
+  catch(e){ console.warn(e); note("計算できませんでした("+e.message+")"); }
 }
 function partsBoxHtml(E){
   const P=window.__parts; if(!P) return "";
@@ -4765,7 +4850,7 @@ function runComboJudge(){
   let h="";
   if(bad.length) h+=`<div class="vd-warn">`+bad.map(([name,st,txt])=>`${st==="ng"?"❌":"⚠️"} <b>${name}</b>: ${String(txt).replace(/</g,"&lt;")}`).join("<br>")+`</div>`;
   h+=verdictTopHtml(E0);
-  if(chokuOk) h+=partsBoxHtml(E0)+makuriBoxHtml();
+  if(chokuOk){ h+=`<div id="tanshoBox"></div>`+partsBoxHtml(E0)+makuriBoxHtml(); setTimeout(tanshoRender,60); }
 
   /* スリット隊形などの検証済みパターン */
   if(formHit){
