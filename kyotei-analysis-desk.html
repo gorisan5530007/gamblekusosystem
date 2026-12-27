@@ -2732,6 +2732,12 @@ function makuriMemo(){
     const s=st[b-1]>avg, z=lap[b-1]; if(s) out.push({c,a,b,k1,lv:z==null?1:z<-0.3?3:2,z,p:r[c-2]/10}); else if(z!=null&&z>0.3) out.push({c,a,b,k1,lv:0,z,p:r[c-2]/10}); }
   return out;
 }
+/* 2026-12-27: 強風で1号艇が割高な7会場の注意。判定には使わない。根拠: プロジェクト「検証_風と波の深掘り」(2026-01-26〜12-13、選ぶのに使っていない期間) */
+const KAZE_VEN=["戸田","浜名湖","常滑","びわこ","鳴門","若松","芦屋"];
+function kazeBoxHtml(){
+  const v=document.getElementById("venue").value, w=gv("wspd"); if(!KAZE_VEN.includes(v)||!(w>=5)) return "";
+  return `<div class="vd-parts">⚠️ <b>強風注意: ${v}・風${w}m → 1号艇が割高</b><div class="vd-note">この会場を含む7会場は、風5m以上だと1号艇の1着がオッズの見込み約50%に対して実際は約45%(1,773レース)。1号艇の単勝の回収率は${w>=7?"風7m以上で約69%":w>=6?"風6mで約76%":"風5mで約79%"}。そのぶん2・3号艇が来ますが、単勝は93〜94%で、風だけを理由に買っても勝てる形ではありません。★★・★・◎・基本と単勝(試し)の判定には使っていません。</div></div>`;
+}
 function makuriBoxHtml(){
   let L=[]; try{ L=makuriMemo(); }catch(e){ return ""; } if(!L.length) return "";
   const ch=i=>`<span class="chip" style="width:20px;height:20px;font-size:12px;background:${BC[i-1]};color:${BT[i-1]}">${i}</span>`;
@@ -4850,7 +4856,7 @@ function runComboJudge(){
   let h="";
   if(bad.length) h+=`<div class="vd-warn">`+bad.map(([name,st,txt])=>`${st==="ng"?"❌":"⚠️"} <b>${name}</b>: ${String(txt).replace(/</g,"&lt;")}`).join("<br>")+`</div>`;
   h+=verdictTopHtml(E0);
-  if(chokuOk){ h+=`<div id="tanshoBox"></div>`+partsBoxHtml(E0)+makuriBoxHtml(); setTimeout(tanshoRender,60); }
+  if(chokuOk){ h+=`<div id="tanshoBox"></div>`+kazeBoxHtml()+partsBoxHtml(E0)+makuriBoxHtml(); setTimeout(tanshoRender,60); }
 
   /* スリット隊形などの検証済みパターン */
   if(formHit){
