@@ -93,9 +93,10 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
   <section class="card" id="latest"><div class="ttl"><span class="dot"></span>いちばん新しい予想(締切10分前ごろに判定)</div><div id="latestBody" class="none">読み込み中…</div></section>
   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
     <section class="card" id="next" style="flex:1"><div class="ttl"><span class="dot"></span>このあとの締切</div><table id="nextT"></table></section>
+    <section class="card" id="side" style="padding:12px 14px;display:none"></section>
   </div>
   <div style="display:flex;flex-direction:column;gap:14px">
-    <section class="card" id="score"><div class="ttl"><span class="dot"></span>今日の成績(1点100円)</div><table id="scoreT"></table>
+    <section class="card" id="score"><div class="ttl" id="scoreH"><span class="dot"></span>今日の成績(1点100円)</div><table id="scoreT"></table>
       <div id="hits"></div></section>
     <section class="card" style="padding:10px 12px"><div class="qr"><div class="q" id="qr"></div><div class="t">★★(2つの予想が一致した目)は<br><b>note</b>で締切前に公開<br><span class="mono" style="font-size:12px">note.com/gamblekusoyarou</span></div></div></section>
   </div>
@@ -138,7 +139,7 @@ function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker
 
 function renderLatest() {
   const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
-  if (!p) { $("latestBody").innerHTML = `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`; return; }
+  if (!p) { $("side").style.display = "none"; $("latestBody").innerHTML = `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`; return; }
   let h = `<div class="race">${esc(p.ven)} ${p.r}R<small>締切 ${p.dl}・判定 ${p.at}</small></div><div class="cd">${p.win ? `結果 ${p.win}(${yen(p.winPay)})` : esc(left(p.dl))}</div>`;
   let any = false;
   for (const cat of FREE) { const L = p.free.filter(t => t.cat === cat); if (!L.length) continue; any = true;
@@ -147,7 +148,7 @@ function renderLatest() {
   /* 2026-12-22: 有料の目は締切を過ぎたら出す(締切前に予想していた証拠) */
   if (p.pp && p.pp.length) h += `<div class="paid" style="padding:8px 12px">有料noteの目(締切後に公開)<small>締切前に有料noteで出していた目です</small>` + p.pp.map(g => `<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px"><span class="tag" style="background:var(--gold);color:#1c1c1c;min-width:34px;text-align:center">${esc(g.cat)}</span>` + g.L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${(+t.o || 0).toFixed(1)}倍</span>${t.hit ? `<b style="color:var(--ok)">的中 ${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>`).join("") + `</div>`;
   else if (p.paid.length) h += `<div class="paid">${p.paid.map(esc).join("・")} あり → noteで公開中<small>目は有料noteで(締切前に追記しています)。締切を過ぎたらここに出します</small></div>`;
-  if (p.sim) h += `<div style="display:flex;align-items:center;gap:6px;margin:8px 0 2px;flex-wrap:wrap"><span class="tag" style="background:#2b6cb0;color:#fff">シミュ1点</span><span style="color:var(--mut);font-size:12px">展開シミュの着順(3周)</span><div class="cb${p.sim.hit ? " hit" : ""}">${boats(p.sim.c)}${p.sim.hit ? `<b style="color:var(--ok)">的中 ${yen(p.sim.pay)}</b>` : ""}</div></div>`;   // 2026-12-22
+  renderSide(p);   // 2026-12-27: シミュ1点と期待値は、買い目が多いレースでも切れないように真ん中の列の枠へ
   if (p.ref) { h += `<div class="ref"><div class="cat" style="margin-top:0"><span style="font-size:14px">参考買い目</span><span style="color:var(--mut);font-size:12px">${p.ref.src === "AI" ? "AIの確率順" : "オッズの人気順(オリ展なし)"}・検証前の目安${(p.ref.odd || []).length ? `・異常オッズで除外 ${p.ref.odd.join(" ")}` : ""}</span></div>` +
       REFC.map(([k, lab]) => { const L = p.ref[k] || []; return L.length ? `<div style="display:flex;align-items:center;gap:5px;margin:3px 0;flex-wrap:wrap"><span class="tag t-${lab}" style="min-width:40px;text-align:center">${lab}</span>` + L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}</span>${t.hit ? `<b style="color:var(--ok);font-size:13px">${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>` : ""; }).join("") + `</div>`; }
   else if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
@@ -160,9 +161,19 @@ function renderLatest() {
   const card = $("latest"); card.classList.remove("dense"); if (card.scrollHeight > card.clientHeight + 2) card.classList.add("dense");
 }
 
+function renderSide(p) {
+  const row = (t, sub) => `<div class="small" style="display:flex;align-items:center;gap:5px;padding:4px 5px;margin-top:4px;border-radius:7px;border:1px solid ${t.hit ? "var(--ok)" : "var(--line)"};background:${t.hit ? "#0f3a24" : "#0d1628"};white-space:nowrap"><span style="display:flex;gap:2px">${boats(t.c)}</span>${t.o ? `<span class="mono" style="font-size:13px;color:var(--mut)">${(+t.o).toFixed(1)}倍</span>` : ""}<span style="margin-left:auto">${t.hit ? `<b style="color:var(--ok);font-size:13px">的中${yen(t.pay)}</b>` : t.ev ? `<b class="mono" style="font-size:14px;color:${t.ev >= 1 ? "var(--ok)" : "#b79bf0"}">${(+t.ev).toFixed(2)}</b>` : ""}</span></div>`;
+  const e = (p.ref && p.ref.e) || [], el = $("side"); if (!p.sim && !e.length) { el.style.display = "none"; return; }
+  el.style.display = "block";
+  el.innerHTML = `<div class="ttl" style="margin-bottom:4px;white-space:nowrap"><span class="dot" style="background:#b79bf0"></span>参考 ${esc(p.ven)}${p.r}R<span style="margin-left:auto;font-size:12px">期待値</span></div>` +
+    (p.sim ? `<span class="tag" style="background:#2b6cb0;color:#fff;font-size:12px">シミュ1点</span>` + row(p.sim) : "") +
+    (e.length ? `<div style="margin-top:7px"><span class="tag t-期待値" style="font-size:12px">期待値の高い順</span></div>` + e.map(t => row(t)).join("") : "") +
+    `<div class="note" style="margin-top:6px;font-size:11px">1.00で100円が平均100円に戻る見込み</div>`;
+}
+
 function renderNext() {
   const nm = YMD ? 0 : nowMin();
-  const L = (D.races || []).filter(x => x.m > nm - 0.5).sort((a, b) => a.m - b.m).slice(0, 12);
+  const L = (D.races || []).filter(x => x.m > nm - 0.5).sort((a, b) => a.m - b.m).slice(0, 8);
   if (!L.length) { $("nextT").innerHTML = `<tr><td style="color:var(--mut)">${(D.races || []).length ? "今日のレースはすべて終わりました。ご視聴ありがとうございました!" : "今日のレース一覧を待っています…"}</td></tr>`; return; }
   const P = Object.fromEntries((D.picks || []).map(p => [`${p.v}-${p.r}`, p]));
   $("nextT").innerHTML = L.map(x => { const p = P[`${x.v}-${x.r}`]; const st = !x.judged ? `<span class="st st-w">判定待ち</span>` : p && p.paid.length ? `<span class="st st-s">${p.paid.join("・")}あり</span>` : p && p.free.length ? `<span class="st st-d">予想あり</span>` : p && p.ref ? `<span class="st st-d">参考あり</span>` : `<span class="st st-w">見送り</span>`;
@@ -170,13 +181,24 @@ function renderNext() {
     return `<tr><td style="font-weight:900;white-space:nowrap">${esc(x.ven)}${x.r}R</td><td class="mono">${x.dl}</td><td class="r mono" style="color:var(--gold);white-space:nowrap">${YMD ? "" : lm ? `${lm}分` : "締切"}</td><td class="r">${st}</td></tr>`; }).join("");
 }
 
+/* 2026-12-27: 成績は「今日」と「今月の累計(今日の分も入れる)」を15秒ごとに入れ替えて出す */
+const SCQ = Q.get("score");   // 確認用: ?score=month / ?score=today で固定
+let scMonth = SCQ === "month";
+function monthSum() {
+  if (!D.mon || !D.mon.sum) return null; const O = {};
+  for (const src of [D.mon.sum, D.sum || {}]) for (const k in src) { const t = src[k], o = O[k] ||= { n: 0, hit: 0, inv: 0, ret: 0, r: 0, rh: 0, f: t.f || D.ymd }; for (const q of ["n", "hit", "inv", "ret", "r", "rh"]) o[q] += t[q] || 0; }
+  return O;
+}
+setInterval(() => { if (D && !SCQ && !RACE) { scMonth = !scMonth; renderScore(); } }, 15000);
 function renderScore() {
-  const S = D.sum || {}, rows = [];
+  const MS = scMonth ? monthSum() : null, S = MS || D.sum || {}, rows = [], y0 = (D.ymd || "").slice(0, 6) + "01";
+  $("scoreH").innerHTML = MS ? `<span class="dot" style="background:var(--gold)"></span><span style="color:var(--gold)">${+(D.ymd || "").slice(4, 6)}月の累計</span>(1点100円・今日まで)` : `<span class="dot"></span>今日の成績(1点100円)`;
   /* 2026-12-19: レース数・的中レース・的中率も。有料(★★・★・◎)は目は出さず成績だけ */
-  for (const k of [...PAIDC, ...FREE, ...REFC.map(x => x[1]), "シミュ"]) { const s = S[k]; if (!s || !s.n) continue;
+  for (const k of [...PAIDC, ...FREE, ...REFC.map(x => x[1]), "シミュ", "期待1位"]) { const s = S[k]; if (!s || !s.n) continue;
     const roi = s.inv ? Math.round(s.ret / s.inv * 100) : 0, pl = s.ret - s.inv, r = s.r || 0, rh = s.rh || 0;
-    const name = k === "シミュ" ? `<span style="color:#7fb3ff">シミュ1点</span>` : k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:11px">参考</span>${k}` : PAIDC.includes(k) ? `<span style="color:var(--gold)">${k}</span>` : k;
-    rows.push(`<tr><td>${name}</td><td class="mono">${r}</td><td class="mono">${rh}</td><td class="mono">${r ? Math.round(rh / r * 100) + "%" : "—"}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
+    const from = MS && s.f && s.f > y0 ? `<small style="color:var(--mut);font-size:10px;font-weight:500"> ${+s.f.slice(6)}日〜</small>` : "";
+    const name = (k === "シミュ" ? `<span style="color:#7fb3ff">シミュ1点</span>` : k === "期待1位" ? `<span style="color:#b79bf0">期待値1位</span>` : k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:11px">参考</span>${k}` : PAIDC.includes(k) ? `<span style="color:var(--gold)">${k}</span>` : k) + from;
+    rows.push(`<tr><td style="white-space:nowrap">${name}</td><td class="mono">${r}</td><td class="mono">${rh}</td><td class="mono">${r ? Math.round(rh / r * 100) + "%" : "—"}</td><td class="mono ${pl >= 0 ? "up" : "dn"}">${pl >= 0 ? "+" : ""}${pl.toLocaleString()}</td><td class="mono ${roi >= 100 ? "up" : "dn"}">${roi}%</td></tr>`); }
   $("scoreT").innerHTML = rows.length ? `<tr><th></th><th>レース</th><th>的中</th><th>的中率</th><th>収支</th><th>回収率</th></tr>` + rows.join("") : `<tr><td style="color:var(--mut);font-weight:500">結果が出たら表示します</td></tr>`;
   const H = [];
   for (const p of D.picks || []) { for (const t of p.free) if (t.hit) H.push({ p, t }); if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit) H.push({ p, t: { ...t, cat: lab } }); if (p.paidHit) H.push({ p, t: { cat: (p.hitCats && p.hitCats.length ? p.hitCats : p.paid).join("・"), c: null, pay: p.winPay } }); }

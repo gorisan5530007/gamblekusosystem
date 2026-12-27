@@ -90,7 +90,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-27c";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-27d";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -485,7 +485,10 @@ function refPick(P0, odds, src, bad0) {
   const h = cs.slice(0, 4), o = cs.slice(4, 8), used = new Set([...h, ...o]);
   const n = cs.filter(c => !used.has(c) && odds[c] >= 20 && odds[c] <= 300).sort((a, b) => P[b] * odds[b] - P[a] * odds[a]).slice(0, 4);
   const f = c => [c, odds[c]];
-  return { h: h.map(f), o: o.map(f), n: n.map(f), src, odd: odd.filter(c => odds[c] > 0).map(f) };
+  /* 2026-12-27: 参考に、期待値(AIの確率×オッズ)の高い目(50倍以下)。_j はシミュ1点の期待値を出すための全部の目の [オッズ, 確率](st には残さない) */
+  const e = src === "AI" ? cs.filter(c => odds[c] <= 50).sort((a, b) => P[b] * odds[b] - P[a] * odds[a]).slice(0, 8).map(c => [c, odds[c], +(P[c] * odds[c]).toFixed(2)]) : [];
+  const _j = src === "AI" ? Object.fromEntries(Object.keys(P).filter(c => odds[c] > 0).map(c => [c, [odds[c], +P[c].toFixed(5)]])) : null;
+  return { h: h.map(f), o: o.map(f), n: n.map(f), e, _j, src, odd: odd.filter(c => odds[c] > 0).map(f) };
 }
 function marketP(odds) { const P = {}; let T = 0; for (const c in odds) if (odds[c] > 0) { P[c] = 1 / odds[c]; T += P[c]; } for (const c in P) P[c] /= T; return P; }
 async function runOne(M, x, ymd, w20, dayBad) {
@@ -670,6 +673,7 @@ async function tick(env) {
   if (KV.sweep && new Date().getUTCMinutes() === 7) { try { await KV.sweep(); } catch (e) {} }   // 期限切れを1時間に1回片付ける
   const now = jst();
   try { await pcWatch(KV, now); } catch (e) {}
+  try { await monthRoll(KV, now); } catch (e) {}
   if (G.ymd !== now.ymd || !G.idx) { G = { ymd: now.ymd, idx: await KV.get(`d:${now.ymd}:idx`, "json"), ven: {}, tries: {}, last: {}, lastRes: {}, w20: null }; }
   /* 2026-12-27: 締切の変更を、別の起動やパソコンの送り直しのあとも引き継ぐ */
   G.moved = async () => { const seen = { ...(G.dln || {}) }, c = G.idx ? applyDl(G.idx, now) : 0; if (c) { await KV.put(`d:${now.ymd}:idx`, JSON.stringify(G.idx), { expirationTtl: 3 * 86400 }); await KV.put(`dlx:${now.ymd}`, JSON.stringify({ ...((await KV.get(`dlx:${now.ymd}`, "json")) || {}), ...seen }), { expirationTtl: 3 * 86400 }); } return c; };
@@ -722,7 +726,8 @@ async function tick(env) {
       /* 2026-12-19: 参考買い目(全レース)。オッズが取れていなければここで1回だけ取る */
       st.ref = st.ref || {};
       if (!st.ref[k]) { if (!rf) { try { const od = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index")); if (od) rf = refPick(marketP(od), od, "市場"); } catch (e) {} }
-        if (rf) st.ref[k] = { ...rf, at: now.hm, dl: dlS }; }   /* 2026-12-08: 2回目(5分前)の判定はやめて、パソコン(note)と同じ10分前の1回だけにする(5分前に初めて出た目は成績が悪かったため) */
+        if (rf) { const { _j, ...rf1 } = rf; st.ref[k] = { ...rf1, at: now.hm, dl: dlS };
+          if (_j) { try { await KV.put(`jq:${now.ymd}:${k}`, JSON.stringify(_j), { expirationTtl: 2 * 86400 }); } catch (e) {} } } }   /* 2026-12-08: 2回目(5分前)の判定はやめて、パソコン(note)と同じ10分前の1回だけにする(5分前に初めて出た目は成績が悪かったため) */
       const lab = sg === 0 ? "" : "(2回目)"; st.log.push(`${now.hm} ${msg}${lab}`); st.log = st.log.slice(-200);
       /* 2026-12-09: 1号艇の1コース型・2号艇の2コース型(枠なり前提。パソコンが digest の e.ty で送る) */
       const ty = (() => { const e1 = x.e.find(b => b.lane === 1), e2 = x.e.find(b => b.lane === 2); return `${((e1 && e1.ty) || [])[0] || ""}|${((e2 && e2.ty) || [])[1] || ""}`; })();
@@ -784,23 +789,20 @@ async function simPick(env, cors, k, c) {
   if (now.min >= rc[2]) return J({ error: "締切を過ぎています" }, 400);
   const S = (await KV.get(`sim:${now.ymd}`, "json")) || {};
   if (S[k]) return J({ ok: true, already: S[k].c });
-  S[k] = { c, at: now.hm }; await KV.put(`sim:${now.ymd}`, JSON.stringify(S), { expirationTtl: 60 * 86400 });
+  S[k] = { c, at: now.hm };
+  try { const q = await KV.get(`jq:${now.ymd}:${k}`, "json"), t = q && q[c]; if (t) { S[k].o = t[0]; S[k].ev = +(t[0] * t[1]).toFixed(2); } } catch (e) {}   // 2026-12-27: 判定したときのオッズと期待値
+  await KV.put(`sim:${now.ymd}`, JSON.stringify(S), { expirationTtl: 60 * 86400 });
   return J({ ok: true }); }
 
-async function livePublic(env, cors, ymdQ) {
-  const KV = store(env), now = { ...jst() }; if (/^\d{8}$/.test(ymdQ || "") && ymdQ < now.ymd) { now.ymd = ymdQ; now.hm = "23:59"; now.min = 1439; }   // 過去の日(画面の確認用)
-  const _u = 0, cache = caches.default, ckey = new Request(`https://live.cache/${now.ymd}`);   // KVの書き込みを増やさないよう、20秒はCloudflareのキャッシュから返す
-  const hit = await cache.match(ckey); if (hit) return new Response(await hit.text(), { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
-  const idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, picks: [] }, R = (await KV.get(`res:${now.ymd}`, "json")) || {};
-  const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
-  const races = idx ? idx.races.map(([v, r, dl]) => ({ v, r, ven: VEN[v], dl: hm(dl), m: dl, judged: (st.done || {})[`${v}-${r}`] === 2 })) : [];
+/* 1日分の目と成績をまとめる(ライブ画面と、今月の累計で同じ数え方にする) */
+function liveDay(now, races, st, R, SIM) {
   const G = {};
   for (const p of st.picks || []) { const [at, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p, key = `${v}-${r}`;
     const g = G[key] ||= { v, r, ven: VEN[v], dl: dlS, at, paid: {}, paidC: new Set(), free: [] };
     if (PAID.has(k)) { g.paid[k] = true; g.paidC.add(c); }
     if (k === "万舟" || k === "ガチ" || k === "期待値") g.free.push({ cat: k, c, o });
     if (b || k === "基本") g.free.push({ cat: "基本", c, o }); }
-  const sum = {}, out = [];
+  const sum = {}, out = [], PC = Object.fromEntries(Object.entries(G).map(([k, g]) => [k, g.paidC]));
   for (const g of Object.values(G)) {
     const x = R[`${g.v}-${g.r}`], seen = new Set(); g.free = g.free.filter(t => !g.paidC.has(t.c) && !seen.has(t.cat + t.c) && seen.add(t.cat + t.c));
     const isHit = c => x && x.c && (x.c === c || x.c2 === c), payOf = c => !x ? 0 : x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0;
@@ -821,11 +823,14 @@ async function livePublic(env, cors, ymdQ) {
     byK[k] = { v, r, ven: VEN[v], dl: rc ? rc.dl : "", at: REF[k].at, paid: [], free: [], win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit: null }; out.push(byK[k]); }
   for (const k in REF) { const o = byK[k], x = R[k], f = REF[k], hitOf = c => x && x.c ? (x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0) : null;
     const mk = (lab, L) => L.map(([c, od]) => { const p = hitOf(c); const S = sum[lab] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (p !== null) { S.n++; S.inv += 100; S.ret += p; if (p > 0) S.hit++; } return { c, o: od, hit: p === null ? null : p > 0, pay: p || 0 }; });
-    o.ref = { src: f.src, h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n), odd: (f.odd || []).map(t => t[0]) }; }
+    o.ref = { src: f.src, h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n), odd: (f.odd || []).map(t => t[0]) };
+    /* 2026-12-27: 期待値の高い目(参考)。有料の目は外す。成績は、いちばん高い1点だけを「期待1位」として数える */
+    const ex = (f.e || []).filter(([c]) => !(PC[k] && PC[k].has(c))).slice(0, 3).map(([c, od, ev]) => { const p = hitOf(c); return { c, o: od, ev, hit: p === null ? null : p > 0, pay: p || 0 }; });
+    o.ref.e = ex; if (ex.length) { const S = sum["期待1位"] ||= { n: 0, hit: 0, inv: 0, ret: 0 }, t = ex[0]; if (t.hit !== null) { S.n++; S.inv += 100; S.ret += t.pay; if (t.hit) S.hit++; } } }
   /* 2026-12-22: シミュレーションの着順どおりの1点(3連単) */
-  const SIM = (await KV.get(`sim:${now.ymd}`, "json")) || {};
   for (const k in SIM) { const o = byK[k]; if (!o) continue; const x = R[k], c = SIM[k].c, p = x && x.c ? (x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0) : null;
-    o.sim = { c, at: SIM[k].at, hit: p === null ? null : p > 0, pay: p || 0 };
+    const pc = PC[k], hideEv = pc && pc.has(c) && !(o.dl && now.hm > o.dl);   // 有料の目と同じときは、締切まで期待値を出さない
+    o.sim = { c, at: SIM[k].at, o: SIM[k].o || null, ev: hideEv ? null : SIM[k].ev || null, hit: p === null ? null : p > 0, pay: p || 0 };
     const S = sum["シミュ"] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (p !== null) { S.n++; S.inv += 100; S.ret += p; if (p > 0) S.hit++; } }
   /* 2026-12-19: 区分ごとのレース数(結果が出たもの)と、1点でも当たったレース数 */
   const RS = {}, addR = (cat, k, hit) => { const o = RS[cat] ||= { d: new Set(), h: new Set() }; o.d.add(k); if (hit) o.h.add(k); };
@@ -833,10 +838,35 @@ async function livePublic(env, cors, ymdQ) {
     for (const t of o.free || []) addR(t.cat, k, t.hit);
     for (const c of o.paid || []) addR(c, k, (o.hitCats || []).includes(c));
     if (o.ref) for (const [key, lab] of [["h", "本線"], ["o", "抑え"], ["n", "狙い"]]) for (const t of o.ref[key] || []) addR(lab, k, t.hit);
+    if (o.ref && o.ref.e && o.ref.e.length) addR("期待1位", k, o.ref.e[0].hit);
     if (o.sim) addR("シミュ", k, o.sim.hit); }
   for (const c in RS) { const S = sum[c] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; S.r = RS[c].d.size; S.rh = RS[c].h.size; }
+  return { out, sum };
+}
+/* 2026-12-27: 今月の累計(昨日まで)。残した記録(arc:日付)を、1分に1日ずつ足して mon:年月 に置く。今日の分はライブ画面が足す。
+   12/1〜12/19 は arc を残す前なので、パソコンの事前判定の記録と確定の払戻から数えた値(参考買い目・ガチ・期待値は記録がない) */
+const MON0 = { "202612": { through: "20261219", sum: {"◎": {"n": 54, "hit": 6, "inv": 5400, "ret": 4610, "r": 16, "rh": 6, "f": "20261211"}, "★": {"n": 82, "hit": 6, "inv": 8200, "ret": 8890, "r": 73, "rh": 6, "f": "20261201"}, "★★": {"n": 160, "hit": 19, "inv": 16000, "ret": 16160, "r": 126, "rh": 19, "f": "20261201"}, "万舟": {"n": 3086, "hit": 18, "inv": 308600, "ret": 248110, "r": 709, "rh": 18, "f": "20261206"}, "基本": {"n": 54, "hit": 1, "inv": 5400, "ret": 1040, "r": 44, "rh": 1, "f": "20261206"}} } };
+async function monthRoll(KV, now) {
+  if (G.monOk === now.ymd || now.min < 20) return;
+  const ym = now.ymd.slice(0, 6), b = MON0[ym], M = (await KV.get(`mon:${ym}`, "json")) || { ym, days: {}, sum: b ? JSON.parse(JSON.stringify(b.sum)) : {} };
+  for (let d = 1; d < +now.ymd.slice(6); d++) { const y = ym + String(d).padStart(2, "0"); if (y in M.days || (b && y <= b.through)) continue;
+    const a = await KV.get(`arc:${y}`, "json"); M.days[y] = a ? 1 : 0;   // 0 = 記録がない日
+    if (a) { const { sum } = liveDay({ ymd: y, hm: "23:59", min: 1439 }, [], { picks: a.picks || [], ref: a.ref || {} }, a.res || {}, (await KV.get(`sim:${y}`, "json")) || {});
+      for (const k in sum) { const s = sum[k]; if (!s.n) continue; const t = M.sum[k] ||= { n: 0, hit: 0, inv: 0, ret: 0, r: 0, rh: 0, f: y }; for (const q of ["n", "hit", "inv", "ret", "r", "rh"]) t[q] += s[q] || 0; } }
+    await KV.put(`mon:${ym}`, JSON.stringify(M)); return; }
+  G.monOk = now.ymd;
+}
+async function livePublic(env, cors, ymdQ) {
+  const KV = store(env), now = { ...jst() }; if (/^\d{8}$/.test(ymdQ || "") && ymdQ < now.ymd) { now.ymd = ymdQ; now.hm = "23:59"; now.min = 1439; }   // 過去の日(画面の確認用)
+  const _u = 0, cache = caches.default, ckey = new Request(`https://live.cache/${now.ymd}`);   // KVの書き込みを増やさないよう、20秒はCloudflareのキャッシュから返す
+  const hit = await cache.match(ckey); if (hit) return new Response(await hit.text(), { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
+  const idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, picks: [] }, R = (await KV.get(`res:${now.ymd}`, "json")) || {};
+  const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
+  const races = idx ? idx.races.map(([v, r, dl]) => ({ v, r, ven: VEN[v], dl: hm(dl), m: dl, judged: (st.done || {})[`${v}-${r}`] === 2 })) : [];
+  const { out, sum } = liveDay(now, races, st, R, (await KV.get(`sim:${now.ymd}`, "json")) || {});
   out.sort((a, b) => (a.dl < b.dl ? 1 : a.dl > b.dl ? -1 : 0));
-  const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum });
+  let mon = null; if (now.ymd === jst().ymd) { try { const M = await KV.get(`mon:${now.ymd.slice(0, 6)}`, "json"); mon = { sum: (M && M.sum) || {}, miss: M ? Object.keys(M.days).filter(y => !M.days[y]) : [] }; } catch (e) {} }
+  const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum, mon });
   await cache.put(ckey, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=20" } }));
   return new Response(body, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
 }
