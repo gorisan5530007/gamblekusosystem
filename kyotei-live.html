@@ -79,6 +79,7 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 @keyframes pop{from{transform:scale(.6);opacity:0}}
 #flash .big{font-size:72px;font-weight:900}
 #flash .sub{font-size:30px;font-weight:900;margin-top:6px}
+#side.short .note,#side.short .ev~.ev{display:none!important}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
 </style>
 </head>
@@ -92,8 +93,9 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 <main>
   <section class="card" id="latest"><div class="ttl"><span class="dot"></span>いちばん新しい予想(締切10分前ごろに判定)</div><div id="latestBody" class="none">読み込み中…</div></section>
   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
-    <section class="card" id="next" style="flex:1"><div class="ttl"><span class="dot"></span>このあとの締切</div><table id="nextT"></table></section>
-    <section class="card" id="side" style="padding:12px 14px;display:none"></section>
+    <section class="card" id="pin" style="padding:10px 12px;display:none;border-color:var(--gold);background:linear-gradient(180deg,#3d3410,#1f1a08);flex:none"></section>
+    <section class="card" id="next" style="flex:1;min-height:0"><div class="ttl"><span class="dot"></span>このあとの締切</div><table id="nextT"></table></section>
+    <section class="card" id="side" style="padding:12px 14px;display:none;flex:none"></section>
   </div>
   <div style="display:flex;flex-direction:column;gap:14px">
     <section class="card" id="score"><div class="ttl" id="scoreH"><span class="dot"></span>今日の成績(1点100円)</div><table id="scoreT"></table>
@@ -124,7 +126,7 @@ function tickClock() {
   $("clock").textContent = d.toISOString().slice(11, 19);
   const ds = YMD ? `${YMD.slice(4, 6)}/${YMD.slice(6)}(過去の表示)` : `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${"日月火水木金土"[d.getUTCDay()]})`;
   $("date").textContent = ds;
-  if (D) { renderLatest(); renderNext(); }
+  if (D) { renderLatest(); renderPin(); renderNext(); }
 }
 
 async function load() {
@@ -135,7 +137,7 @@ async function load() {
   } catch (e) { if (!D) { $("latestBody").textContent = "データを待っています…"; setTimeout(load, 5000); } }
 }
 
-function renderAll() { renderLatest(); renderNext(); renderScore(); renderTicker(); checkHits(); sfxCheck(); m1Check(); }
+function renderAll() { renderLatest(); renderPin(); renderNext(); renderScore(); renderTicker(); checkHits(); sfxCheck(); m1Check(); }
 
 function renderLatest() {
   const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
@@ -167,13 +169,31 @@ function renderSide(p) {
   el.style.display = "block";
   el.innerHTML = `<div class="ttl" style="margin-bottom:4px;white-space:nowrap"><span class="dot" style="background:#b79bf0"></span>参考 ${esc(p.ven)}${p.r}R<span style="margin-left:auto;font-size:12px">期待値</span></div>` +
     (p.sim ? `<span class="tag" style="background:#2b6cb0;color:#fff;font-size:12px">シミュ1点</span>` + row(p.sim) : "") +
-    (e.length ? `<div style="margin-top:7px"><span class="tag t-期待値" style="font-size:12px">期待値の高い順</span></div>` + e.map(t => row(t)).join("") : "") +
+    (e.length ? `<div style="margin-top:7px"><span class="tag t-期待値" style="font-size:12px">期待値の高い順</span></div>` + e.map(t => row(t).replace('class="small"', 'class="small ev"')).join("") : "") +
     `<div class="note" style="margin-top:6px;font-size:11px">1.00で100円が平均100円に戻る見込み</div>`;
 }
 
+/* 2026-12-27: noteの買い目(★★・★・◎)があるレースは、新しいレースの判定が出ても、レースの結果が出るまで真ん中の列に残す。
+   締切前は区分だけ、締切後は目を出す。結果が出たあとも、当たり外れが見えるように締切から15分まで残す(結果が取れないときは40分まで) */
+function pinned() {
+  if (YMD || RACE) return []; const nm = nowMin();
+  return (D.picks || []).filter(p => p.paid.length && p.dl && nm < toMin(p.dl) + (p.win ? 15 : 40)).sort((a, b) => toMin(a.dl) - toMin(b.dl));
+}
+function renderPin() {
+  const el = $("pin"), L = pinned(); if (!L.length) { el.style.display = "none"; el.innerHTML = ""; return; }
+  const big = L.reduce((a, p) => a + 1 + ((p.pp || []).reduce((x, g) => x + g.L.length, 0) || 1), 0) <= 8, bs = big ? "" : "zoom:.82;";
+  el.style.display = "block";
+  el.innerHTML = `<div class="ttl" style="margin-bottom:2px;color:var(--gold);white-space:nowrap"><span class="dot" style="background:var(--gold)"></span>noteの買い目</div>` + L.map(p => {
+    const st = p.win ? `<span style="color:${p.paidHit ? "var(--ok)" : "var(--mut)"}">結果 ${esc(p.win)}</span>` : nowMin() < toMin(p.dl) ? `<span style="color:var(--gold)">${esc(left(p.dl))}</span>` : `<span style="color:var(--gold)">結果待ち</span>`;
+    const g = p.pp && p.pp.length ? p.pp.map(q => q.L.map(t => `<div class="small" style="display:flex;align-items:center;gap:5px;margin-top:3px;padding:3px 5px;border-radius:7px;border:1px solid ${t.hit ? "var(--ok)" : "#5a4a10"};background:${t.hit ? "#0f3a24" : "#0d1628"};white-space:nowrap"><span class="tag" style="background:var(--gold);color:#1c1c1c;font-size:11px;padding:1px 4px">${esc(q.cat)}</span><span style="display:flex;gap:2px">${boats(t.c)}</span><span class="mono" style="margin-left:auto;font-size:13px;color:${t.hit ? "var(--ok)" : "var(--mut)"}">${t.hit ? `的中${yen(t.pay)}` : t.hit === false ? "外れ" : (+t.o || 0).toFixed(1) + "倍"}</span></div>`).join("")).join("")
+      : `<div style="font-size:13px;color:#e8d9a0;margin-top:2px;white-space:nowrap">${p.paid.map(esc).join("・")} あり・目は締切後にここへ</div>`;
+    return `<div style="${bs}padding:4px 0;border-top:1px solid #5a4a10"><div style="display:flex;justify-content:space-between;font-weight:900;font-size:15px;white-space:nowrap"><span>${esc(p.ven)}${p.r}R</span><span style="font-size:12px;align-self:center">${st}</span></div>${g}</div>`; }).join("");
+}
 function renderNext() {
+  $("side").classList.toggle("short", $("pin").offsetHeight > 170);
+  const box = 584, used = ["pin", "side"].reduce((a, i) => a + ($(i).offsetHeight ? $(i).offsetHeight + 14 : 0), 0), nRow = Math.max(2, Math.min(8, Math.floor((box - used - 60) / 33)));   // ほかの枠が出ている分だけ行を減らす
   const nm = YMD ? 0 : nowMin();
-  const L = (D.races || []).filter(x => x.m > nm - 0.5).sort((a, b) => a.m - b.m).slice(0, 8);
+  const L = (D.races || []).filter(x => x.m > nm - 0.5).sort((a, b) => a.m - b.m).slice(0, nRow);
   if (!L.length) { $("nextT").innerHTML = `<tr><td style="color:var(--mut)">${(D.races || []).length ? "今日のレースはすべて終わりました。ご視聴ありがとうございました!" : "今日のレース一覧を待っています…"}</td></tr>`; return; }
   const P = Object.fromEntries((D.picks || []).map(p => [`${p.v}-${p.r}`, p]));
   $("nextT").innerHTML = L.map(x => { const p = P[`${x.v}-${x.r}`]; const st = !x.judged ? `<span class="st st-w">判定待ち</span>` : p && p.paid.length ? `<span class="st st-s">${p.paid.join("・")}あり</span>` : p && p.free.length ? `<span class="st st-d">予想あり</span>` : p && p.ref ? `<span class="st st-d">参考あり</span>` : `<span class="st st-w">見送り</span>`;
