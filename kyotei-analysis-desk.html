@@ -345,10 +345,8 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
     <label class="ck"><input type="checkbox" id="resRf2" checked onchange="resSaveOn();resRender()"> 参考 抑え</label>
     <label class="ck"><input type="checkbox" id="resRf3" checked onchange="resSaveOn();resRender()"> 参考 狙い</label>
     <label class="ck"><input type="checkbox" id="resSim" checked onchange="resSaveOn();resRender()"> シミュ1点</label>
-    <label class="ck"><input type="checkbox" id="resRt" onchange="resSaveOn();resRender()"> 基本→単勝</label>
+    <label class="ck"><input type="checkbox" id="resTan" checked onchange="resSaveOn();resRender()"> 単勝(AI)</label>
     <label class="ck"><input type="checkbox" id="resRn" onchange="resSaveOn();resRender()"> 基本→2連単</label>
-    <label class="ck"><input type="checkbox" id="resRe" onchange="resSaveOn();resRender()"> 期待値→単勝</label>
-    <label class="ck"><input type="checkbox" id="resRe2" onchange="resSaveOn();resRender()"> 期待値→単勝(2〜4号艇)</label>
   </div>
   <div id="resSum"></div>
   <details class="sub" id="resMore"><summary>1コースの型ごと・外し版</summary><div id="resExtra" style="padding-bottom:10px"></div></details>
@@ -378,7 +376,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
       <div class="hint" id="noteMsg"></div>
     </div>
   </details>
-  <details class="sub"><summary>印と区分の説明</summary><div class="hint">区分の下の印: 1差=1コースが差され型、1捲=1コースが捲られ型、2差◯=2コースが差し上手、2差✕=2コースが差し下手。買い目の後ろの「外」=外れやすい条件(A1が3人以上・頭の一周3〜4位・1コース差され型)に当たる目。<br>同じレース・同じ区分の目は1行にまとめています(緑=的中、薄い字=はずれ、小さい数字=オッズ、結果の欄の番号=実際の着順)。<br>上の丸いボタンで表示する区分を選べます(この端末に保存)。<br>「基本→単勝」「基本→2連単」は、基本の買い目が出た目の1着の艇を単勝で、1着-2着を2連単で買ったとした場合です(同じレースで同じ券は1回だけ。過去の検証では、どちらも的中率が上がって回収率は3連単と同じくらい)。「万舟狙い」は100〜300倍の3連単のうち、AIの確率がオッズの示す確率の1.2倍以上の目を全部(締切10分前のオッズで判定し直した検証で、9/19〜12/3に2,883レース・平均5.4点・的中率3.1%・回収率116.0%)。「期待値→単勝」は期待値1.0以上・50倍以下の目の1着艇の単勝(過去の後から判定で111〜115%)、「2〜4号艇」はそのうち2〜4号艇で3連単オッズから見た1着確率15%以上の艇(同117〜121%)。<br>プッシュ通知で出た目を1点100円で買ったとして計算します(同じ目は最初に判定したときのオッズで1回だけ)。結果は締切の6分後から2分おきに取りに行きます。この欄は開いている間、1分ごとに更新されます。欠場による返還は数えていません。</div></details>
+  <details class="sub"><summary>印と区分の説明</summary><div class="hint">区分の下の印: 1差=1コースが差され型、1捲=1コースが捲られ型、2差◯=2コースが差し上手、2差✕=2コースが差し下手。買い目の後ろの「外」=外れやすい条件(A1が3人以上・頭の一周3〜4位・1コース差され型)に当たる目。<br>同じレース・同じ区分の目は1行にまとめています(緑=的中、薄い字=はずれ、小さい数字=オッズ、結果の欄の番号=実際の着順)。<br>上の丸いボタンで表示する区分を選べます(この端末に保存)。<br>「単勝(AI)」は、AIの1着率がオッズの見込みの1.2倍以上・見込み10%以上の艇(レースの判定結果に出る「単勝(試し)」と同じ計算。12/28〜。締切11分前で判定した検証で 836点・118.0%、その後の175点・115.9%。まだ確かめている途中)。「基本→2連単」は、基本の買い目が出た目の1着-2着を2連単で買ったとした場合です(同じレースで同じ券は1回だけ)。「万舟狙い」は100〜300倍の3連単のうち、AIの確率がオッズの示す確率の1.2倍以上の目を全部(締切10分前のオッズで判定し直した検証で、9/19〜12/3に2,883レース・平均5.4点・的中率3.1%・回収率116.0%)。<br>プッシュ通知で出た目を1点100円で買ったとして計算します(同じ目は最初に判定したときのオッズで1回だけ)。結果は締切の6分後から2分おきに取りに行きます。この欄は開いている間、1分ごとに更新されます。欠場による返還は数えていません。</div></details>
 </section>
 
 <!-- ══ 自動チェック ══ -->
@@ -425,6 +423,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
       <label class="ck"><input type="checkbox" id="pushWm"> 万舟狙い(1日100レース前後)</label>
       <label class="ck" title="補正後の確率が1位の3連単が15%以上のとき、その1点。過去の検証で回収率88%(利益の出る買い方ではありません)"><input type="checkbox" id="pushWg" checked> ガチ(直前入り・1点・1日20レース前後)</label>
       <label class="ck" title="補正後の確率×オッズが1.0以上・50倍以下の目を全部(割安度は問わない)。過去の検証(2025/4〜8)で回収率134%、2026/10〜12は103%(どちらも確定オッズ)"><input type="checkbox" id="pushWx" checked> 期待値(1.0以上・50倍以下)</label>
+      <label class="ck" title="AIの1着率がオッズの見込みの1.2倍以上・見込み10%以上の艇。締切11分前で判定した検証で836点・118%(90%の幅 103〜134)。まだ確かめている途中。大きく買うとオッズが下がります"><input type="checkbox" id="pushWt"> 単勝(AI・試し・1日15点前後)</label>
       <label class="ck" title="基本の買い目が出たレースで、その目の1着-2着を2連単で(同じレースで同じ目は1回だけ)。過去の検証では的中率が上がり、回収率は3連単と同じくらい"><input type="checkbox" id="pushWn"> 2連単(基本の買い目の1着-2着)</label>
       <button type="button" onclick="pushOn()">選んだものを保存</button>
     </div>
@@ -2765,7 +2764,7 @@ function makuriBoxHtml(){
     return `${h}すぐ外の ${ch(x.b)} は強い${x.lv===3?"＋一周も速い":x.lv===2?"(一周は速くない)":"(一周はまだ)"} → <b>${x.a}-${x.b} ${x.lv===3?"に注意":"も候補"}</b>`; }).join("<br>")
     +`<div class="vd-note">捲りが決まったとき、すぐ外が2着に来た割合は、強くて一周も速いと44〜53%、弱くて一周も速くないと18〜25%。${L.some(x=>x.lv===3)?"2連単の回収率は約94%(83〜105)で、これだけで勝てる形ではありません。":""}判定には使っていません。</div></div>`;
 }
-/* ── 2026-12-27: 単勝(勾配ブースティング)。影の運用(kyotei_shadow.py)の「単勝11分前・5分前」と同じ計算をデスクの中で行う。公開・通知には使わない ──
+/* ── 2026-12-27: 単勝(勾配ブースティング)。影の運用(kyotei_shadow.py)の「単勝11分前・5分前」と同じ計算をデスクの中で行う。通知(選んだ端末だけ)と「通知の結果」にも出す(2026-12-28)。note・X・配信には出さない ──
    条件(2026-12-27 に固定): 1着の確率(AI) ÷ 着地オッズから見た1着の見込み が 1.2以上、かつ見込み10%以上。
    影の運用との違い: 約8分前のオッズが手元にないので「オッズの動き」は0として計算する(過去2か月の比較で338点中320点が同じ目) */
 const TANSHO={W:1.2,P:0.10,src:["assets/tansho_model.js","https://kyotei-site.gorisan5530007.workers.dev/assets/tansho_model.js"]};
@@ -2838,7 +2837,7 @@ function tanshoHtml(o,m){
   const when=m.final?"締切後のオッズで計算":just?`締切${m.mb}分前のオッズで判定`:`締切${m.mb}分前のオッズ。判定は締切9〜14分前か3〜7分前にもう一度取得して見てください`;
   return `<div class="pk ${P.length?"pk-aa":"pk-empty"}" style="margin:10px 0"><div class="pk-h"><b>単勝(試し)</b><span class="pk-n">${P.length?`${P.length}点・${P.length*100}円`:"なし"}</span></div><div class="pk-cond">${when}</div>`
     +P.map(x=>`<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 0">${ch(x.i)}<b style="font-size:18px;white-space:nowrap">${x.i+1}号艇</b><b style="white-space:nowrap">割安度${x.r.toFixed(2)}</b><span style="color:var(--faint);font-size:12px;white-space:nowrap">AI ${pc(x.ai)} / オッズの見込み ${pc(x.mk)}</span></div>`).join("")
-    +`<details class="why"><summary>6艇の数字と条件</summary><div>${L.map(x=>`${ch(x.i)} AI ${pc(x.ai)} / オッズ ${pc(x.mk)}・割安度${x.r.toFixed(2)}${x.r>=TANSHO.W&&x.mk<TANSHO.P?"(見込み10%未満なので対象外)":""}`).join("<br>")}<br>条件: 割安度${TANSHO.W}以上・オッズの見込み${TANSHO.P*100}%以上。検証: 締切11分前 836点・118.0%(90%の幅 103〜134)、その後の12/14〜12/26 175点・115.9%(81〜154)。まだ点数が少なく、確かめている途中です。単勝は売上が少ないので、大きく買うとオッズが下がります。スマホの通知・note・配信には出していません。</div></details></div>`;
+    +`<details class="why"><summary>6艇の数字と条件</summary><div>${L.map(x=>`${ch(x.i)} AI ${pc(x.ai)} / オッズ ${pc(x.mk)}・割安度${x.r.toFixed(2)}${x.r>=TANSHO.W&&x.mk<TANSHO.P?"(見込み10%未満なので対象外)":""}`).join("<br>")}<br>条件: 割安度${TANSHO.W}以上・オッズの見込み${TANSHO.P*100}%以上。検証: 締切11分前 836点・118.0%(90%の幅 103〜134)、その後の12/14〜12/26 175点・115.9%(81〜154)。まだ点数が少なく、確かめている途中です。単勝は売上が少ないので、大きく買うとオッズが下がります。note・X・配信には出していません。</div></details></div>`;
 }
 let tanshoSeq=0;
 async function tanshoRender(){
@@ -4342,7 +4341,7 @@ async function pushOn(){
     let sub=await reg.pushManager.getSubscription();
     if(sub){ const cur=sub.options&&sub.options.applicationServerKey?btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,""):""; if(cur&&cur!==pub){ await sub.unsubscribe(); sub=null; } }
     if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushB64(pub)});
-    const want=[["pushW2","★★"],["pushW1","★"],["pushWh","◎"],["pushWb","基本"],["pushWm","万舟"],["pushWg","ガチ"],["pushWx","期待値"],["pushWn","2連単"]].filter(([id])=>document.getElementById(id).checked).map(([,c])=>c);
+    const want=[["pushW2","★★"],["pushW1","★"],["pushWh","◎"],["pushWb","基本"],["pushWm","万舟"],["pushWg","ガチ"],["pushWx","期待値"],["pushWt","単勝"],["pushWn","2連単"]].filter(([id])=>document.getElementById(id).checked).map(([,c])=>c);
     if(!want.length) return pushSay("受け取るものを1つ以上選んでください(全部やめるときは「やめる」)");
     try{ localStorage.setItem("kyoteiPushWant",JSON.stringify(want)); }catch(e){}
     const r=await pushCall("sub=1",{sub:sub.toJSON(),want});
@@ -4350,7 +4349,7 @@ async function pushOn(){
     pushSay(`この端末を登録しました(受け取るもの: ${want.join("・")}/宛先 ${r.n}件)。「通知のテスト」で届くか確かめてください`);
   }catch(e){ pushSay("登録できませんでした: "+e.message); } }
 /* 2026-12-01: 受け取るもの(★★・★・基本の買い目)の選択を、この端末に覚えておく */
-(function(){ try{ const w=JSON.parse(localStorage.getItem("kyoteiPushWant")||"null"); if(Array.isArray(w)) [["pushW2","★★"],["pushW1","★"],["pushWh","◎"],["pushWb","基本"],["pushWm","万舟"],["pushWg","ガチ"],["pushWx","期待値"],["pushWn","2連単"]].forEach(([id,c])=>{ const e=document.getElementById(id); if(e) e.checked=w.includes(c); }); }catch(e){} })();
+(function(){ try{ const w=JSON.parse(localStorage.getItem("kyoteiPushWant")||"null"); if(Array.isArray(w)) [["pushW2","★★"],["pushW1","★"],["pushWh","◎"],["pushWb","基本"],["pushWm","万舟"],["pushWg","ガチ"],["pushWx","期待値"],["pushWt","単勝"],["pushWn","2連単"]].forEach(([id,c])=>{ const e=document.getElementById(id); if(e) e.checked=w.includes(c); }); }catch(e){} })();
 async function pushOff(){
   try{ const reg=("serviceWorker" in navigator)?await navigator.serviceWorker.getRegistration():null, sub=reg?await reg.pushManager.getSubscription():null;
     if(sub){ try{ await pushCall("unsub=1",{endpoint:sub.endpoint}); }catch(e){} await sub.unsubscribe(); }
@@ -4404,8 +4403,8 @@ async function resLoad(){
   catch(e){ m.textContent="取れませんでした: "+e.message; m.className="msg err"; }
 }
 /* 2026-12-11b: 見やすく — 集計は表、同じレース・区分の目は1行、最新12件から */
-const RES_IDS={"★★":"resR2","★":"resR1","◎":"resRh","基本":"resRb","万舟":"resRm","ガチ":"resRg","期待値":"resRx","本線":"resRf1","抑え":"resRf2","狙い":"resRf3","シミュ":"resSim","基本→単勝":"resRt","基本→2連単":"resRn","期待値1.0→単勝":"resRe","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"resRe2"};
-const RES_SHORT={"シミュ":"シミュ1点(展開シミュの着順)","本線":"参考 本線","抑え":"参考 抑え","狙い":"参考 狙い","期待値1.0→単勝":"期待値→単勝","期待値1.0→単勝(2〜4号艇・人気2〜5倍)":"期待値→単勝(2〜4号艇)","万舟":"万舟狙い"};
+const RES_IDS={"★★":"resR2","★":"resR1","◎":"resRh","基本":"resRb","万舟":"resRm","ガチ":"resRg","期待値":"resRx","本線":"resRf1","抑え":"resRf2","狙い":"resRf3","シミュ":"resSim","単勝":"resTan","基本→2連単":"resRn"};
+const RES_SHORT={"シミュ":"シミュ1点(展開シミュの着順)","本線":"参考 本線","抑え":"参考 抑え","狙い":"参考 狙い","単勝":"単勝(AI)","万舟":"万舟狙い"};
 let resShow=12, resMode="all", resModes=new Set();   /* 2026-12-15: 的中・はずれ・締切前・結果待ちは複数選べる(何も選んでいなければ全部) */
 (function(){ try{ const o=JSON.parse(localStorage.getItem("kyoteiResOn")||"null"); if(o) Object.entries(RES_IDS).forEach(([c,id])=>{ const e=document.getElementById(id); if(e&&c in o) e.checked=!!o[c]; }); }catch(e){} })();
 function resSaveOn(){ try{ const o={}; Object.entries(RES_IDS).forEach(([c,id])=>{ o[c]=document.getElementById(id).checked; }); localStorage.setItem("kyoteiResOn",JSON.stringify(o)); }catch(e){} resShow=12; }

@@ -4,6 +4,7 @@
 ・中継の公開データ(?live=1)を見て、予想が出たレース(締切前)を見つけたら、ライブ画面と同じ手順で1周を計算し、
   絵を1コマずつ写して webm の動画にして中継へ置く。ライブ画面はその動画を流すだけにする。
 ・シミュの1点(1周の着順)も、ここから締切前に中継へ送る(?simpick。後出しは中継がはじく)。
+・AIの単勝(デスクの「単勝(試し)」)も、ここで計算して締切前に中継へ送る(2026-12-28)。
 ・鍵(KEY)は中継から読み、ログには出さない。
 使い方: python cloud/m1_cloud.py [--once v-r] [--minutes 345]"""
 import base64, email, json, os, re, subprocess, sys, tempfile, time, urllib.request
@@ -114,6 +115,58 @@ def next_run():
     except Exception as e: print("次の回を頼めませんでした:", str(e)[:120], flush=True)
 
 
+# ── 2026-12-28: AIの単勝。公開版デスクの「単勝(試し)」をそのまま動かして計算し、締切前に中継へ送る。
+#    ページ(出走表・直前情報・オッズ・オリ展)は、中継が判定したときに残したものを使うので、公式サイトには読みに行かない
+DESK = os.environ.get("M1_DESK") or "https://kyotei-site.gorisan5530007.workers.dev/kyotei-analysis-desk.html?scan=1"
+TAN_JS = r"""async (p) => {
+  const S = (id, v) => { document.getElementById(id).value = v; };
+  S("proxyUrl", p.relay); S("proxyKey", "x"); try { document.getElementById("notifyToggle").checked = false; } catch (e) {}
+  S("comboVenue", p.ven); S("comboRno", String(p.r)); S("comboDate2", p.date);
+  window.saveProxy = () => {};
+  await autoFetchCombo(true);
+  const A = window.__lastAuto || {}; for (const k of ["prog", "choku", "odds"]) if (A[k] !== "ok") throw new Error(k + ": " + A[k]);
+  let m = tanshoMaterial(); if (typeof m === "string") return { skip: m };
+  await tanshoLoad(); m = tanshoMaterial(); if (typeof m === "string") return { skip: m };
+  const o = tanshoCalc(window.TANSHO_M, m.X, m.RC, m.Op, p.mb, p.mb >= 8 ? "T11" : "T5");
+  if (!o.ai.every(x => x >= 0 && x <= 1)) throw new Error("数字がおかしい");
+  return { ai: o.ai, mk: o.mk, L: [0, 1, 2, 3, 4, 5].filter(i => o.ai[i] / o.mk[i] >= TANSHO.W && o.mk[i] >= TANSHO.P).map(i => [i + 1, +(o.ai[i] / o.mk[i]).toFixed(3), +o.ai[i].toFixed(4), +o.mk[i].toFixed(4)]) };
+}"""
+
+
+def tan_calc(br, x, mat):
+    """x = {k, ven, mb}、mat = {prog, choku, odds, ori}。中継への読み込みを、残してあるページに差し替えてデスクを動かす"""
+    import urllib.parse
+    v, r = x["k"].split("-"); pg = br.new_page()
+    def h(route):
+        u = urllib.parse.parse_qs(urllib.parse.urlparse(route.request.url).query).get("url", [""])[0]
+        t = mat["prog"] if "racelist" in u else mat["choku"] if "beforeinfo" in u else mat["odds"] if "odds3t" in u else mat.get("ori") if "bc_oriten" in u else None
+        if t: route.fulfill(status=200, body=t, headers={"Content-Type": "text/html; charset=utf-8", "Access-Control-Allow-Origin": "*", "Access-Control-Expose-Headers": "X-Upstream-Status, X-Final-Url, X-Proxy-Version", "X-Upstream-Status": "200", "X-Final-Url": u, "X-Proxy-Version": "cloud"})
+        else: route.fulfill(status=502, body="none", headers={"Access-Control-Allow-Origin": "*", "X-Upstream-Status": "404"})
+    try:
+        pg.route(RELAY + "**", h); pg.goto(DESK, wait_until="load"); pg.wait_for_timeout(500)
+        return pg.evaluate(TAN_JS, {"relay": RELAY, "ven": x["ven"], "r": int(r), "date": now().strftime("%Y-%m-%d"), "mb": x["mb"]})
+    finally: pg.close()
+
+
+TAN_FAIL = {}
+
+
+def tansho(br, key):
+    """計算していないレースを、締切の近い順に3つまで"""
+    if not key: return
+    try: L = get_json(f"{RELAY}?key={key}&tanq=1&_={int(time.time())}").get("list") or []
+    except Exception as e: print("単勝の一覧が読めず:", type(e).__name__, flush=True); return   # 鍵が入った URL を出さない
+    for x in [x for x in L if TAN_FAIL.get(x["k"], 0) < 3][:3]:
+        try:
+            t0 = time.time(); o = tan_calc(br, x, get_json(f"{RELAY}?key={key}&tanm={x['k']}"))
+            if o.get("skip"): print(now().strftime("%H:%M:%S"), f"単勝 {x['k']} 対象外: {o['skip'][:60]}", flush=True)
+            req = urllib.request.Request(f"{RELAY}?key={key}&tanput={x['k']}", data=json.dumps({"L": o.get("L") or []}).encode(), method="POST", headers={**UA, "Content-Type": "application/json"})
+            with urllib.request.urlopen(req, timeout=30) as r: a = json.loads(r.read())
+            print(now().strftime("%H:%M:%S"), f"単勝 {x['ven']}{x['k'].split('-')[1]}R {len(o.get('L') or [])}点 計算{time.time() - t0:.0f}秒 中継:{'OK' if a.get('ok') else a.get('error')}", flush=True)
+        except Exception as e:
+            TAN_FAIL[x["k"]] = TAN_FAIL.get(x["k"], 0) + 1; print(now().strftime("%H:%M:%S"), f"単勝 {x['k']} できず:", str(e).replace(key, "***")[:160], flush=True)
+
+
 def tomin(hm): h, m = hm.split(":"); return int(h) * 60 + int(m)
 
 
@@ -139,6 +192,7 @@ def main():
                 L = get_json(RELAY + f"?live=1&_={int(time.time())}")
             except Exception as e:
                 print("live 読めず:", e); time.sleep(30); continue
+            if not once: tansho(br, key)   # 2026-12-28
             nm = now().hour * 60 + now().minute
             todo = []
             if once:
