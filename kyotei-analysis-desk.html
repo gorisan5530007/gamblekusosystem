@@ -312,7 +312,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 #noteCopy .nclab{display:flex;align-items:center;justify-content:space-between;margin:10px 0 4px;font-weight:700;font-size:13px}
 #noteCopy textarea{width:100%;box-sizing:border-box;font-size:13px;line-height:1.5;background:var(--bg,#0b1220);color:inherit;border:1px solid #ffffff33;border-radius:8px;padding:8px}
 </style>
-<style>.rsum tr.mansub td{color:var(--faint);font-size:.92em}.rsum tr.mansub td.pos{color:inherit}.cb .mr{color:#F2C14E;font-size:.72em;margin-right:4px;font-weight:700}</style>
+<style>.ncbtn button[data-nk]{opacity:.55}.ncbtn button[data-nk][aria-pressed="true"]{opacity:1;border-color:var(--wake);background:var(--wake-dim);font-weight:700}.ncbtn button[data-nk][aria-pressed="true"]::before{content:"✓ "}.ncbtn button{min-height:42px}.rsum tr.mansub td{color:var(--faint);font-size:.92em}.rsum tr.mansub td.pos{color:inherit}.cb .mr{color:#F2C14E;font-size:.72em;margin-right:4px;font-weight:700}</style>
 </head>
 <body>
 <div class="wrap">
@@ -374,12 +374,13 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
   <div style="overflow-x:auto"><table id="resTbl" class="rlist"></table></div>
   <button type="button" class="rmore" id="resMoreBtn" onclick="resShow+=20;resRender()" hidden></button>
   <details class="sub" id="noteCopy"><summary>note の日別記事をコピペで作る(★★・★・◎・万舟)</summary>
-    <div class="hint">パソコンの自動投稿が止まったときに。上の「通知の結果」の今日の目から、パソコンと同じ形の記事(全レース追記型)を作ります。note の記事を開いて、タイトルと本文を貼り替えてください。本文の「▼ここから有料(買い目)」の行の位置に、note の有料ラインを置きます。通算の実戦成績の行はパソコンにしかないので入りません。</div>
+    <div class="hint">パソコンの自動投稿が止まったときに。上の「通知の結果」の今日の目から、パソコンと同じ形の記事(全レース追記型)を作ります。<b>入れる種類は複数選べます。★★・★・◎の3つが、今 note に出している1本の記事と同じ形です。</b>note の記事を開いて、タイトルと本文を貼り替えてください。本文の「▼ここから有料(買い目)」の行の位置に、note の有料ラインを置きます。通算の実戦成績の行はパソコンにしかないので入りません。</div>
     <div class="ncbtn">
-      <button type="button" onclick="noteMake('★★')">★★</button>
-      <button type="button" onclick="noteMake('★')">★</button>
-      <button type="button" onclick="noteMake('◎')">◎</button>
-      <button type="button" onclick="noteMake('万舟')">万舟</button>
+      <button type="button" data-nk="★★" aria-pressed="true" onclick="noteTog(this)">★★</button>
+      <button type="button" data-nk="★" aria-pressed="true" onclick="noteTog(this)">★</button>
+      <button type="button" data-nk="◎" aria-pressed="true" onclick="noteTog(this)">◎</button>
+      <button type="button" data-nk="万舟" aria-pressed="false" onclick="noteTog(this)">万舟</button>
+      <button type="button" class="primary" onclick="noteGo()">記事を作る</button>
     </div>
     <div id="noteOut" hidden>
       <div class="nclab">タイトル <button type="button" onclick="noteCopy('noteTitle',this)">コピー</button></div>
@@ -1188,7 +1189,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-28l</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-29</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -4417,6 +4418,34 @@ const NOTE_PROOF={"万舟":"9/19〜12/3のレースを締切10分前のオッズ
   "★★":"過去13か月の検証(確定オッズで計算)では回収率122%でした。",
   "★":"★★より当たりやすさの根拠は弱めですが、実戦では★★と同じ割安な目として記録しています。",
   "◎":"過去14か月・23場の検証では、858レース・レース的中率30.7%・回収率101.3%でした。3レースに1回くらい当たる、的中率重視の買い方です。"};
+/* 2026-12-29: 種類を複数選べる。1つだけなら前の形、2つ以上なら、パソコンの build_one(★★・★・◎を1本にした今の有料記事)と同じ文面 */
+const NOTE_ONE={"★★":'・★★：AIの確率と、オッズを使わない強さ指数の両方が「人気より来る」と見た5〜20倍の目',"★":'・★：AIの確率が「人気より来る」と見た5〜20倍の目(強さ指数の一致は★★より弱いもの)',"◎":'・◎：当てやすいレースだけを、1レース3点前後で買う的中率重視の目',"万舟":'・万舟：100〜300倍のうち、AIの確率がオッズの示す確率の1.2倍以上ある目'};
+function noteTog(b){ b.setAttribute("aria-pressed",String(b.getAttribute("aria-pressed")!=="true")); if(!document.getElementById("noteOut").hidden) noteGo(); }
+function noteGo(){ const K=[...document.querySelectorAll("[data-nk][aria-pressed=true]")].map(b=>b.dataset.nk), out=document.getElementById("noteOut");
+  if(!K.length||!RES){ out.hidden=false; document.getElementById("noteTitle").value=document.getElementById("noteBody").value=""; document.getElementById("noteMsg").textContent=K.length?"先に「通知の結果」を読み込んでください":"入れる種類を1つ以上選んでください"; return; }
+  K.length===1?noteMake(K[0]):noteMakeOne(K); }
+function noteMakeOne(K){
+  const out=document.getElementById("noteOut"), names=K.join("・"); out.hidden=false;
+  const U=new Map(); (RES.rows||[]).filter(x=>K.includes(x.cat)).sort((a,b)=>K.indexOf(a.cat)-K.indexOf(b.cat)).forEach(x=>{ const k=x.v+"-"+x.r+"|"+x.c, u=U.get(k); if(u){ if(!u.ks.includes(x.cat)) u.ks.push(x.cat); if(x.res==="的中"&&u.x.res!=="的中") u.x=x; } else U.set(k,{x,ks:[x.cat]}); });
+  const G=new Map(); U.forEach(u=>{ const k=u.x.v+"-"+u.x.r; (G.get(k)||G.set(k,[]).get(k)).push(u); });
+  const races=[...G.values()].sort((a,b)=>a[0].x.dl<b[0].x.dl?1:a[0].x.dl>b[0].x.dl?-1:0), H=races.map(g=>g.find(u=>u.x.res==="的中")).filter(u=>u).map(u=>u.x);
+  const md=(()=>{ const d=new Date(Date.now()+9*3600e3); return `${d.getUTCMonth()+1}/${d.getUTCDate()}`; })();
+  const title=`【${md}】AIが選んだ3連単｜${names}を1本に全部`+(H.length?`｜今日の的中${H.length}本🎯`:"｜締切前に随時追加");
+  const free=["🔥 今日の有料予想はこの1本だけです。締切の約13分前に判定した買い目を、出るたびにここへ追加します。1回買えば今日の分は全部見られます。",
+    `📌 載せている買い目は${K.length}種類\n`+K.map(k=>NOTE_ONE[k]).join("\n")];
+  if(H.length) free.push(`🎯 今日の的中(${H.length}本)\n`+H.map(h=>`・${h.ven}${+h.r}R ${h.c} → ${(+h.pay||0).toLocaleString()}円`).join("\n"));
+  free.push(`💴 返金OK：今日この記事に載せた買い目(${names}の合計)を全部100円ずつ買ったときの回収率が100%に届かなかったら、返金申請を受け付けます(note の返金申請から)。同じ目が2種類で出たときは1回だけ数えます。`,
+    `🔒 有料部分：今日の買い目(ここまで${races.length}レース・${U.size}点)。レースごとの組番・種類・判定時のオッズ・結果`,
+    "🆓 全レースが終わったら、この記事は無料で公開します。外れも全部そのまま載せます。",
+    "⏰ 買い目は締切の5〜10分前に追加されます。こまめに開き直してください。追加が締切に間に合わないこともあります。",
+    "⚠️ オッズは締切まで動きます。的中や利益を約束するものではありません。舟券はなくなっても困らないお金で、ご自身の判断でお願いします。この記事はボートレース公式・各施行者とは関係ありません。");
+  const paid=races.map(g=>{ const rp=g.slice().sort((a,b)=>String(a.x.c)<String(b.x.c)?-1:1), h=rp.find(u=>u.x.res==="的中"), w=rp.find(u=>u.x.win), x0=rp[0].x;
+    const tail=h?` → 🎯的中 ${(+h.x.pay||0).toLocaleString()}円`:(w&&rp.every(u=>u.x.res==="はずれ")?` → はずれ(${w.x.win})`:"");
+    return [`■ ${x0.ven}${+x0.r}R(締切${x0.dl}・${x0.at||""}判定)${tail}`].concat(rp.map(({x,ks})=>`  ${x.c}  ${x.o!=null?(+x.o).toFixed(1)+"倍":""}${x.ev!=null&&!ks.every(k=>k==="万舟")?` / 期待値${(+x.ev).toFixed(2)}`:""}  ${ks.join("・")}`)).join("\n"); });
+  document.getElementById("noteTitle").value=title;
+  document.getElementById("noteBody").value=free.concat(["▼ここから有料(買い目)","今日の買い目(新しい順)"]).concat(paid.length?paid:["(まだありません)"]).join("\n\n");
+  document.getElementById("noteMsg").textContent=`${RES.now||""} 時点・${names}・${races.length}レース${U.size}点。${races.length?"":"今日の目はまだ出ていません。"}`;
+}
 function noteMake(kind){
   const out=document.getElementById("noteOut"), msg=document.getElementById("noteMsg"); out.hidden=false;
   if(!RES){ document.getElementById("noteTitle").value=""; document.getElementById("noteBody").value=""; msg.textContent="先に「通知の結果」を読み込んでください(上の結果が出ていれば自動で読み込まれています)"; return; }
