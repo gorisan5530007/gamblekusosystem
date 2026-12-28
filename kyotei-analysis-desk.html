@@ -2763,6 +2763,22 @@ function kazeBoxHtml(){
   const v=document.getElementById("venue").value, w=gv("wspd"); if(!KAZE_VEN.includes(v)||!(w>=5)) return "";
   return `<div class="vd-parts">⚠️ <b>強風注意: ${v}・風${w}m → 1号艇が割高</b><div class="vd-note">この会場を含む7会場は、風5m以上だと1号艇の1着がオッズの見込み約50%に対して実際は約45%(1,773レース)。1号艇の単勝の回収率は${w>=7?"風7m以上で約69%":w>=6?"風6mで約76%":"風5mで約79%"}。そのぶん2・3号艇が来ますが、単勝は93〜94%で、風だけを理由に買っても勝てる形ではありません。★★・★・◎・基本と単勝(試し)の判定には使っていません。</div></div>`;
 }
+/* 2026-12-28: 児島は潮位が高いと1号艇が割高。判定には使わない。根拠: プロジェクト「検証_舟券太郎の動画2本(潮回り×局面…)」(2025-03〜2026-12-13・1,186レース)
+   潮位は水島(岡山)の推定。気象庁の潮位表の2025〜2026年の毎時の値から、45の周期の波に分けて計算する(別の年で確かめたずれは約5cm) */
+const TIDE_MM={"z":190.0,"c":[[0.00071678,-11.94,-12.49],[0.00143356,-0.91,-1.18],[0.00950113,-0.01,0.73],[0.01773073,-0.71,0.67],[0.01916429,0.42,-0.31],[0.23385075,-4.2,3.22],[0.24335188,-24.03,14.0],[0.25293402,-0.06,-1.67],[0.26108261,-2.25,-8.82],[0.26179939,0.39,-1.42],[0.26251617,-26.37,-24.85],[0.2720173,0.09,-2.09],[0.28168046,-1.9,-0.12],[0.22562115,-1.52,1.42],[0.23512228,0.83,0.57],[0.26036582,-0.21,-0.59],[0.49636692,-6.35,-14.53],[0.50586805,-27.39,-94.14],[0.51536918,0.11,6.25],[0.52288199,2.35,0.13],[0.52359878,36.53,1.3],[0.52431556,-0.79,-0.11],[0.52503234,-12.32,6.96],[0.48813732,3.24,-4.2],[0.49763845,-4.26,1.21],[0.48686579,-1.31,-1.19],[0.51409764,-2.58,0.77],[0.53309991,-1.24,-0.17],[0.5413295,0.59,-1.91],[0.50443448,0.21,-1.11],[0.75880207,0.07,-0.37],[0.74921993,0.12,1.75],[0.76838422,-0.67,0.73],[0.78611495,-0.24,-1.03],[0.76695065,-1.18,0.04],[1.0117361,0.2,2.28],[1.02946682,-2.01,-0.58],[1.00223497,0.11,0.81],[1.03090039,0.42,0.04],[1.04719755,0.32,-0.25],[1.01996569,-0.27,-0.09],[1.51760415,-2.07,0.66],[1.53533487,-0.05,-2.93],[1.50810302,-0.94,0.42],[1.5530656,0.8,0.28]]};
+function tideMM(y,m,d,min){ const t=(Date.UTC(y,m-1,d)-Date.UTC(2026,0,1))/36e5+min/60; return TIDE_MM.c.reduce((a,[w,p,q])=>a+p*Math.cos(w*t)+q*Math.sin(w*t),TIDE_MM.z); }
+function raceDlMin(){   /* 締切(分)。貼り付けた出走表の予定時刻 → なければ今日の一覧 */
+  const val=id=>((document.getElementById(id)||{}).value||"").trim(), rn=+(val("rno")||val("comboRno")), v=VENCODE[val("venue")]; if(!rn) return null;
+  const s=(norm(val("comboProg")).replace(/\s+/g," ").match(/締切予定時刻((?:\s*\d{1,2}:\d{2}){1,12})/)||[])[1]; let h=s?(s.match(/\d{1,2}:\d{2}/g)||[])[rn-1]:null;
+  const day=val("comboDate2").replace(/-/g,""); if(!h&&(!day||day===todayYmd())&&typeof TL!=="undefined"){ const z=TL.find(z=>+z.v===+v&&+z.r===rn); if(z) h=z.dl; }
+  return h?+h.split(":")[0]*60+ +h.split(":")[1]:null;
+}
+function kojimaBoxHtml(){
+  if(document.getElementById("venue").value!=="児島") return "";
+  try{ const dm=raceDlMin(); if(dm===null) return ""; const ymd=((document.getElementById("comboDate2")||{}).value||"").replace(/-/g,"")||todayYmd(), cm=tideMM(+ymd.slice(0,4),+ymd.slice(4,6),+ymd.slice(6,8),dm); if(!(cm>265)) return "";
+    const w=gv("wspd"), t=w>=4?"風4m以上だと約76%":w<=3&&w>=0?"風3m以下だと約80%":"約79%";
+    return `<div class="vd-parts">⚠️ <b>潮位注意: 児島・潮位が高め(約${Math.round(cm)}cm) → 1号艇が割高</b><div class="vd-note">締切のころの潮位(水島の推定)が265cmを超えると、1号艇の1着はオッズの見込み約53%に対して実際は約48%(1,186レース)。1号艇の単勝の回収率は${t}。1号艇を過信しないための目安で、判定には使っていません。</div></div>`; }catch(e){ return ""; }
+}
 function makuriBoxHtml(){
   let L=[]; try{ L=makuriMemo(); }catch(e){ return ""; } if(!L.length) return "";
   const ch=i=>`<span class="chip" style="width:20px;height:20px;font-size:12px;background:${BC[i-1]};color:${BT[i-1]}">${i}</span>`;
@@ -4881,7 +4897,7 @@ function runComboJudge(){
   let h="";
   if(bad.length) h+=`<div class="vd-warn">`+bad.map(([name,st,txt])=>`${st==="ng"?"❌":"⚠️"} <b>${name}</b>: ${String(txt).replace(/</g,"&lt;")}`).join("<br>")+`</div>`;
   h+=verdictTopHtml(E0);
-  if(chokuOk){ h+=`<div id="tanshoBox"></div>`+kazeBoxHtml()+partsBoxHtml(E0)+makuriBoxHtml(); setTimeout(tanshoRender,60); }
+  if(chokuOk){ h+=`<div id="tanshoBox"></div>`+kazeBoxHtml()+kojimaBoxHtml()+partsBoxHtml(E0)+makuriBoxHtml(); setTimeout(tanshoRender,60); }
 
   /* スリット隊形などの検証済みパターン */
   if(formHit){
