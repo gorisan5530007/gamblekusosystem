@@ -155,7 +155,7 @@ def tansho(br, key):
     """計算していないレースを、締切の近い順に3つまで"""
     if not key: return
     try: L = get_json(f"{RELAY}?key={key}&tanq=1&_={int(time.time())}").get("list") or []
-    except Exception as e: print("単勝の一覧が読めず:", type(e).__name__, flush=True); return   # 鍵が入った URL を出さない
+    except Exception as e: print("単勝の一覧が読めず:", type(e).__name__, getattr(e, "code", ""), flush=True); return   # 鍵が入った URL を出さない
     for x in [x for x in L if TAN_FAIL.get(x["k"], 0) < 3][:3]:
         try:
             t0 = time.time(); o = tan_calc(br, x, get_json(f"{RELAY}?key={key}&tanm={x['k']}"))
