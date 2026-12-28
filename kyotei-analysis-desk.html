@@ -244,6 +244,9 @@ footer .data-btns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
   .tl-btn,.sc-race{min-height:48px}
   .race-pick label{flex:1}
   .race-pick select,.race-pick input{width:100%}
+  .race-pick label{min-width:0}
+  .race-pick input[type=date]{-webkit-appearance:none;appearance:none;box-sizing:border-box;min-width:0;max-width:100%;min-height:42px}
+  .race-pick label:has(input[type=date]){flex:1.35}
   button.go{width:100%;min-height:48px}
   .vd-call{font-size:22px}
   table{font-size:13px}
@@ -1175,7 +1178,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-28f</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-28g</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -4566,6 +4569,29 @@ if(SCAN_MODE){
   window.addEventListener("load",()=>{ try{ parent.postMessage({type:"kscanReady"},"*"); }catch(e){} });
 }
 if(!SCAN_MODE){ (function(){ try{ const h=document.getElementById("discordHook"); if(h) h.value=discordHook(); }catch(e){} try{ loadTimeline(false); }catch(e){} tlTimer=setInterval(()=>{ try{ renderTimeline(); }catch(e){} },30000); try{ SCAN=scanLoad(); scanRender(); }catch(e){} })(); }
+/* 2026-12-28g: スマホ版のデータ(係数・強さ指数・場の集計)が昨日のままだと、通知(中継)と判定が食い違う。
+   GitHub の自動更新は昼すぎまで遅れることがあるので、開いたときと判定の前に、古ければ中継から今日の朝のデータを読んで入れ替える */
+function deskApply(blk){ const cur={STADIUM,RATING,EDGE}, up=[];
+  for(const n of ["STADIUM","RATING","EDGE"]){ const m=String((blk||{})[n]||"").match(new RegExp("const "+n+"=([\\s\\S]*);/\\*"+n+"_END\\*/")); if(!m) continue;
+    let o=null; try{ o=JSON.parse(m[1]); }catch(e){} const t=cur[n]; if(!o||!t||!o.asof||!(o.asof>(t.asof||""))) continue;
+    for(const k in t) delete t[k]; Object.assign(t,o); up.push(n); }
+  return up; }
+let deskSyncP=null, deskSyncT=0;
+function deskFresh(){ const d=new Date(Date.now()+9*36e5-864e5).toISOString().slice(0,10); return [RATING,EDGE].every(x=>x&&x.asof>=d); }
+function deskSync(){ try{ if(deskFresh()||!pushCfg()) return Promise.resolve(); }catch(e){ return Promise.resolve(); }
+  if(deskSyncP&&Date.now()-deskSyncT<600000) return deskSyncP;
+  deskSyncT=Date.now(); deskSyncP=pushCall("deskdata=1").then(deskApply).catch(()=>{ deskSyncT=Date.now()-540000; }); return deskSyncP; }
+window.addEventListener("load",()=>setTimeout(()=>{ try{ deskSync(); }catch(e){} },1200));
+/* 2026-12-28g: このレースで通知した目(正式な判定)と、今のオッズでの期待値を並べる。線ぎりぎりの目は後から開くと外れることがあるので、違いが分かるように */
+function tsuRows(){ try{ const v=VENCODE[(document.getElementById("venue")||{}).value], r=+(document.getElementById("rno")||{}).value, d=((document.getElementById("comboDate2")||{}).value||"").replace(/-/g,"");
+    if(!RES||!v||!r||String(RES.ymd)!==(d||todayYmd())) return []; return (RES.rows||[]).filter(x=>+x.v===+v&&+x.r===r&&["★★","★","◎"].includes(x.cat)); }catch(e){ return []; } }
+function tsuBoxHtml(E){ const L=tsuRows(); if(!L.length) return "";
+  const T=Object.values(oddsMap||{}).reduce((s,o)=>s+(parseFloat(o)>0?1/parseFloat(o):0),0), ok=(x)=>x.cat==="◎"?!!(E.HIT&&E.HIT.ok&&E.HIT.list.some(y=>y.c===x.c)):(E.REC||[]).some(y=>y.c===x.c&&(x.cat==="★"||y.agree));
+  const n=L.filter(ok).length;
+  return `<div class="vd-parts" id="tsuBox">📣 <b>このレースは${L[0].at}の判定で ${[...new Set(L.map(x=>x.cat))].join("・")} が出ています</b>`
+    +L.map(x=>{ const o=parseFloat((oddsMap||{})[x.c]), ev=T&&E.ratio&&E.ratio[x.c]?E.ratio[x.c]/T:null;
+      return `<div class="vd-note" style="margin-top:4px"><b>${x.cat}</b> ${tkHtml(x.c,1)} ${(+x.o).toFixed(1)}倍・期待値${(+x.ev).toFixed(2)} → 今 ${o>0?o.toFixed(1)+"倍":"—"}${ev?"・期待値"+ev.toFixed(2):""} ${ok(x)?"条件内":"条件から外れた"}</div>`; }).join("")
+    +`<div class="vd-note" style="margin-top:4px">通知・note・成績は、締切13〜10分前の1回の判定で決めた上の目です。下のカードは今の材料での判定で、${n===L.length?"結果は同じです":"期待値0.9などの線ぎりぎりの目は、オッズや直前情報の小さな差で入れ替わります"}。</div></div>`; }
 async function autoFetchCombo(andJudge){
   const msg=document.getElementById("autoMsg"), put=(t,ok)=>{ msg.textContent=t; msg.className="msg "+(ok?"ok":"err"); };
   const pu=(document.getElementById("proxyUrl").value||"").trim().replace(/\/$/,""), pk=(document.getElementById("proxyKey").value||"").trim();
@@ -4615,7 +4641,7 @@ async function autoFetchCombo(andJudge){
   const okAll=res.prog==="ok";
   window.__lastAuto=res;
   put(Object.keys(res).map(k=>`${lab[k]}: ${/^ok/.test(res[k])?"取得しました"+(res[k].slice(2)||""):res[k]}`).join(" / ")+` (${new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit"})})`,okAll);
-  if(andJudge && okAll) runComboJudge();
+  if(andJudge && okAll){ await Promise.race([Promise.allSettled([deskSync(),pushCfg()?resLoad():null]),new Promise(r=>setTimeout(r,6000))]); runComboJudge(); }   /* 2026-12-28g: 今日のデータと、通知した目を確かめてから判定する */
 }
 
 /* レース場データ(公式サイトの「ボートレース場データ」と同じ項目を手元のデータから集計) */
@@ -4993,9 +5019,9 @@ function verdictTopHtml(E){
   else if(hit.length){ call="◎ が出ています"; cls="hit"; }
   else if(st.length){ call="★ が出ています"; cls="buy"; }
   else if(base.length){ call="基本の買い目だけあります"; cls="base"; sub="★★・◎・★ はありません。"+sub; }
-  else { call="見送り"; cls=""; sub="条件に合う買い目はありません。"; }
+  else { call=tsuRows().length?"見送り(今の材料では)":"見送り"; cls=""; sub="条件に合う買い目はありません。"; }
   const marks=[aa.length?`★★ ${aa.length}点`:"", hit.length?`◎ ${hit.length}点`:"", st.length?`★ ${st.length}点`:"", base.length?`基本 ${base.length}点`:""].filter(x=>x).join(" / ");
-  let h=`<div class="vd-head ${cls}"><div class="vd-race">${race}${marks?"　"+marks:""}</div><div class="vd-call">${call}</div><div class="vd-sub">${sub}</div></div>`;
+  let h=`<div class="vd-head ${cls}"><div class="vd-race">${race}${marks?"　"+marks:""}</div><div class="vd-call">${call}</div><div class="vd-sub">${sub}</div></div>`+tsuBoxHtml(E);
   const recM=x=>`期待値${x.ev.toFixed(2)}${x.rr!=null?"・強さ指数"+x.rr.toFixed(2):""}`;
   h+=`<div class="pk-grid">`;
   h+=pickCard("pk-aa","★★ 2つの予想が一致","★のうち、オッズを使わない強さ指数でも割安な目",aa.map(x=>({c:x.c,o:x.o,m:recM(x)})),

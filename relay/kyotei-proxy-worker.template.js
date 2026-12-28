@@ -90,7 +90,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-28b";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-28c";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -893,6 +893,7 @@ async function livePublic(env, cors, ymdQ) {
   const hm = m => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
   const races = idx ? idx.races.map(([v, r, dl]) => ({ v, r, ven: VEN[v], dl: hm(dl), m: dl, judged: (st.done || {})[`${v}-${r}`] === 2 })) : [];
   const { out, sum } = liveDay(now, races, st, R, (await KV.get(`sim:${now.ymd}`, "json")) || {});
+  try { const N = (await KV.get(`noted:${now.ymd}`, "json")) || {}; for (const p of out) if ((p.paid || []).length) p.noted = N[`${p.v}-${p.r}`] || null; } catch (e) {}   // 2026-12-28: note に載せ終えた時刻
   out.sort((a, b) => (a.dl < b.dl ? 1 : a.dl > b.dl ? -1 : 0));
   let mon = null; if (now.ymd === jst().ymd) { try { const M = await KV.get(`mon:${now.ymd.slice(0, 6)}`, "json"); mon = { sum: (M && M.sum) || {}, miss: M ? Object.keys(M.days).filter(y => !M.days[y]) : [] }; } catch (e) {} }
   const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum, mon });
@@ -904,7 +905,7 @@ async function livePublic(env, cors, ymdQ) {
 async function api(request, env, u, cors) {
   const KV = store(env), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
-  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune", "archive", "tanq", "tanm", "tanput"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
+  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune", "archive", "tanq", "tanm", "tanput", "noted"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
   /* 2026-12-08: パソコンの見張り。?hb=1(POST, パソコン→中継の生存の合図と状態)、?pc=1(デスク→今の状態)、?cmd=restart(デスク→立ち上げ直しの指示)、?cmd=get(パソコン→指示の受け取り) */
@@ -939,6 +940,10 @@ async function api(request, env, u, cors) {
   /* 2026-12-15: スマホ版デスクのデータ(STADIUM・RATING・EDGE)。パソコンが毎朝 digest の part=desk で送り、GitHub Actions がここから読んでデスクに入れる */
   if (q.has("deskdata")) { const now = jst(); for (const ymd of [now.ymd, jst2ymd(-1)]) { const s = await KV.get(`d:${ymd}:desk`); if (s) return new Response(s, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } return J({ error: "まだありません" }, 404); }
   if (q.has("tanq") || q.has("tanm") || q.has("tanput")) return await tanApi(request, KV, q, J);
+  /* 2026-12-28: note の有料記事に載ったレース。パソコンが更新し終えたら POST {k:["場-R",…]} で知らせる。ライブ画面の「noteで公開中」は、これが来てから出す */
+  if (q.has("noted")) { if (request.method !== "POST") return J({ error: "POST で" }, 400); const now = jst(); let B = {}; try { B = await request.json(); } catch (e) {}
+    const N = (await KV.get(`noted:${now.ymd}`, "json")) || {}; for (const k of (Array.isArray(B.k) ? B.k : []).slice(0, 200)) if (/^\d{1,2}-\d{1,2}$/.test(k) && !N[k]) N[k] = now.hm;
+    await KV.put(`noted:${now.ymd}`, JSON.stringify(N), { expirationTtl: 3 * 86400 }); return J({ ok: true, n: Object.keys(N).length }); }
   if (q.has("status")) { const now = jst(), idx = await KV.get(`d:${now.ymd}:idx`, "json"), st = (await KV.get(`st:${now.ymd}`, "json")) || { done: {}, log: [], picks: [] };
     return J({ ymd: now.ymd, now: now.hm, races: idx ? idx.races.length : 0, asof: idx ? idx.M.asof : null, done: Object.keys(st.done).length, dn: Object.keys(st.done).filter(k => st.done[k] === 2), log: st.log.slice(-30), picks: st.picks, subs: ((await KV.get("subs", "json")) || []).length, at: AT, at2: AT2, star: VER_STAR, dls: idx ? idx.races.map(([v, r, dl]) => [v, r, dl]) : [] }); }
   if (q.has("run")) { const now = jst(), [v, r] = q.get("run").split("-").map(Number), idx = await KV.get(`d:${now.ymd}:idx`, "json"); if (!idx) return J({ error: "今日の下ごしらえデータがありません" }, 404);

@@ -133,7 +133,18 @@ TAN_JS = r"""async (p) => {
 }"""
 
 
-def tan_calc(br, x, mat):
+DESKDATA = {"t": 0, "d": None}
+
+
+def desk_data(key):
+    """2026-12-28: 公開版デスクの係数は昼すぎまで昨日のことがあるので、パソコンが朝に送った今日のデータを使う(1時間おきに読み直す)"""
+    if time.time() - DESKDATA["t"] > 3600:
+        try: DESKDATA.update(t=time.time(), d=get_json(f"{RELAY}?key={key}&deskdata=1&_={int(time.time())}"))
+        except Exception as e: DESKDATA["t"] = time.time() - 3300; print("今日のデータを読めず:", type(e).__name__, flush=True)
+    return DESKDATA["d"]
+
+
+def tan_calc(br, x, mat, blk=None):
     """x = {k, ven, mb}、mat = {prog, choku, odds, ori}。中継への読み込みを、残してあるページに差し替えてデスクを動かす"""
     import urllib.parse
     v, r = x["k"].split("-"); pg = br.new_page()
@@ -144,6 +155,7 @@ def tan_calc(br, x, mat):
         else: route.fulfill(status=502, body="none", headers={"Access-Control-Allow-Origin": "*", "X-Upstream-Status": "404"})
     try:
         pg.route(RELAY + "**", h); pg.goto(DESK, wait_until="load"); pg.wait_for_timeout(500)
+        if blk: pg.evaluate("b=>typeof deskApply==='function'?deskApply(b):null", blk)
         return pg.evaluate(TAN_JS, {"relay": RELAY, "ven": x["ven"], "r": int(r), "date": now().strftime("%Y-%m-%d"), "mb": x["mb"]})
     finally: pg.close()
 
@@ -158,7 +170,7 @@ def tansho(br, key):
     except Exception as e: print("単勝の一覧が読めず:", type(e).__name__, getattr(e, "code", ""), flush=True); return   # 鍵が入った URL を出さない
     for x in [x for x in L if TAN_FAIL.get(x["k"], 0) < 3][:3]:
         try:
-            t0 = time.time(); o = tan_calc(br, x, get_json(f"{RELAY}?key={key}&tanm={x['k']}"))
+            t0 = time.time(); o = tan_calc(br, x, get_json(f"{RELAY}?key={key}&tanm={x['k']}"), desk_data(key))
             if o.get("skip"): print(now().strftime("%H:%M:%S"), f"単勝 {x['k']} 対象外: {o['skip'][:60]}", flush=True)
             req = urllib.request.Request(f"{RELAY}?key={key}&tanput={x['k']}", data=json.dumps({"L": o.get("L") or []}).encode(), method="POST", headers={**UA, "Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=30) as r: a = json.loads(r.read())
