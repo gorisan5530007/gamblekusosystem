@@ -90,7 +90,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-28c";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-28d";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -378,6 +378,9 @@ async function vapidJwt(v, aud) {
 const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ", "期待値", "単勝", "2連単"];   // 2026-12-28: 単勝(AI)。選んだ端末だけ。2026-12-20: 2連単(基本の買い目の1着-2着)。選んだ端末だけ
 const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : ["★★", "★", "◎", "基本", "ガチ", "期待値"]);   // 選んでいない端末は万舟狙い以外を受け取る(万舟狙いは1日100レース前後出るため、選んだ端末だけ)
 /* items: [{cat, line}]。端末ごとに選んだ区分の行だけにして送る(1つもなければ送らない)。title は区分の一番上で決める */
+/* 2026-12-28: 万舟狙いは、同じレースの中で期待値(=乖離)の大きい順に上位3点へ印。デスクの「通知の結果」(manRank)と同じ決め方 */
+function manTop(res) { const M = {}; (res || []).filter(t => t.k === "万舟").slice().sort((a, b) => +b.ev.toFixed(3) - +a.ev.toFixed(3) || (a.c < b.c ? -1 : 1)).slice(0, 3).forEach((t, i) => { M[t.c] = i + 1; }); return M; }
+function manFirst(res, M) { const m = res.filter(t => t.k === "万舟"), q = m.filter(t => M[t.c]).concat(m.filter(t => !M[t.c])); let i = 0; return res.map(t => t.k === "万舟" ? q[i++] : t); }
 async function sendPushRace(KV, head, items, foot, tag, url) {
   const subs = (await KV.get("subs", "json")) || []; let n = 0, sent = 0; const errs = [];
   for (const cat of CATS) {
@@ -739,12 +742,13 @@ async function tick(env) {
       const tl = ty.split("|").map((t, i) => t && t !== "ふつう" ? `${i + 1}コース${t}` : "").filter(Boolean).join("・");
       if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4), ty, t.ng || "", +(t.wr || 0).toFixed(3), t.lo || 0]);   // 2026-12-13: 末尾に割安度(パソコンが中継の目で記事を作るため)
       /* 2026-12-01: ★★・★・基本の買い目を区分ごとに。同じ目でも区分ごとに1回だけ送る(★の目が基本にも入るときは両方に出る) */
+      const MT = manTop(res);   // 2026-12-28: 万舟狙いの上位3点(乖離の大きい順)。通知では上位を先に並べる(記録の並びは変えない)
       const sent = st.sent[k] || [], items = [], ni = [];   // ni: 2連単(基本の後ろに並べる)
-      for (const t of res || []) {
+      for (const t of manFirst(res || [], MT)) {
         const cats = []; if (t.k === "★★" || t.k === "★" || t.k === "万舟" || t.k === "◎" || t.k === "ガチ" || t.k === "期待値") cats.push(t.k); if (t.b) cats.push("基本");
         const od_ = t => `${t.o.toFixed(1)}倍` + (t.lo && t.k !== "万舟" ? `→締切 約${t.lo >= 10 ? t.lo.toFixed(0) : t.lo.toFixed(1)}倍` : "");
         for (const cat of cats) { const id = cat === "★★" ? t.c : `${cat}:${t.c}`; if (sent.includes(id)) continue; sent.push(id);
-          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${od_(t)}・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${od_(t)}・乖離${t.wr.toFixed(2)}倍)` : cat === "◎" ? `◎ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "期待値" ? `期待値 ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` : `${cat} ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` }); }
+          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${od_(t)}・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${od_(t)}・乖離${t.wr.toFixed(2)}倍${MT[t.c] ? `・上位${MT[t.c]}` : ""})` : cat === "◎" ? `◎ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "期待値" ? `期待値 ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` : `${cat} ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` }); }
         if (t.b) { const ex = t.c.split("-").slice(0, 2).join("-"), id = `2連単:${ex}`;   // 2026-12-20: 基本の買い目の1着-2着を2連単で(同じレースで同じ目は1回だけ)
           if (!sent.includes(id)) { sent.push(id); ni.push({ cat: "2連単", line: `2連単 ${ex}(基本 ${t.c} の1着-2着)`, ex }); } }
       }
