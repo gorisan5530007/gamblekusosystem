@@ -204,7 +204,7 @@ details.why>div{font-size:12.5px;color:var(--sub);line-height:1.7;padding:2px 0 
 .vd-parts{margin:10px 0;padding:10px 12px;border:1px solid #F1C232;border-left:5px solid #F1C232;border-radius:10px;font-size:13px;line-height:1.7}
 .vd-parts .vd-note{margin-top:2px}
 .asi{display:inline-block;flex:none;font-size:11px;font-weight:700;line-height:1;padding:3px 5px;border-radius:6px;white-space:nowrap;border:1px solid currentColor}
-.asi.g{color:#2E9E5B}.asi.b{color:#E25B6E}
+.asi.s{color:#C98A00;margin-right:4px}.asi.g{color:#2E9E5B}.asi.b{color:#E25B6E}
 .vd-sig{margin-top:10px;padding:10px 12px;background:var(--pos);color:#06240f;border-radius:10px;font-size:13px;line-height:1.6}
 .vd-note{margin-top:6px;font-size:12.5px;color:var(--sub);line-height:1.7}
 .p1{margin-top:12px}
@@ -2743,6 +2743,14 @@ function asiMarks(){
   const rk=(A,i)=>1+A.filter(y=>y<A[i]).length;
   return T.map((_,i)=>{ const t=rk(T,i), s=rk(S,i); return t===1&&s===1?2:t<=2&&s<=2?1:t>=5&&s>=5?-1:0; });
 }
+/* 2026-12-28: スリットアラート = 展示タイムが内隣の号艇より0.10秒以上速い2〜6号艇。判定には使わない。根拠: プロジェクト「検証_スリットアラート」(90,442レース) */
+function slitMarks(){
+  const ex=[1,2,3,4,5,6].map(i=>{ const v=parseFloat((document.getElementById("exh"+i)||{}).value); return v>6&&v<8?v:null; }), scr=scratchedLanes();
+  return ex.map((v,i)=>i>0&&v!==null&&ex[i-1]!==null&&!scr.includes(i)&&!scr.includes(i+1)&&Math.round((ex[i-1]-v)*100)>=10);
+}
+const markCell=(AM,SM,i)=>{ const A=AM||[], a=A.some(x=>x), s=SM.some(x=>x); if(!a&&!s) return "";
+  const w=SM.some((x,k)=>x&&A[k])?104:s?66:40; return `<span style="flex:none;width:${w}px;text-align:right;white-space:nowrap">${SM[i]?'<span class="asi s">⚡スリット</span>':""}${asiTag(A[i]||0)}</span>`; };
+const slitNote=SM=>SM.some(x=>x)?`<div class="vd-note"><b>⚡スリット</b> 展示タイムが内隣より0.10秒以上速い艇。1着率は普段の約2倍で、攻めてくる候補。ただしオッズにも入っていて、単勝の回収率は平均約72%。目安で、判定には使っていません。</div>`:"";
 const asiTag=m=>m===2?'<span class="asi g">足◎</span>':m===1?'<span class="asi g">足○</span>':m===-1?'<span class="asi b">足×</span>':"";
 function asiNote(M){
   if(!M) return ""; const k=[];
@@ -4936,9 +4944,9 @@ function verdictTopHtml(E){
   const v=(document.getElementById("venue")||{}).value||"", rn=(document.getElementById("rno")||{}).value||"";
   const race=`${v}${rn?" "+rn+"R":""}`.trim()||"このレース";
   const chip=i=>`<span class="chip" style="width:22px;height:22px;font-size:12px;background:${BC[i]};color:${BT[i]}">${i+1}</span>`;
-  const p1Html=()=>{ const mx=Math.max(...E.pn), AM=asiMarks();
+  const p1Html=()=>{ const mx=Math.max(...E.pn), AM=asiMarks(), SM=slitMarks();
     return `<div class="p1"><div class="p1-t">補正後の1着率 <span style="color:var(--faint)">(右はオッズから見た1着率)</span></div>`
-      +[0,1,2,3,4,5].filter(i=>E.pm[i]>0).map(i=>`<div class="p1-r">${chip(i)}<span class="v">${(E.pn[i]*100).toFixed(0)}%</span><div class="bar"><div style="width:${(E.pn[i]/mx*100).toFixed(0)}%"></div></div><span class="mk">オッズ ${(E.pm[i]*100).toFixed(0)}%</span>${AM&&AM.some(x=>x)?`<span style="flex:none;width:40px;text-align:right">${asiTag(AM[i])}</span>`:""}</div>`).join("")+asiNote(AM)+`</div>`; };
+      +[0,1,2,3,4,5].filter(i=>E.pm[i]>0).map(i=>`<div class="p1-r">${chip(i)}<span class="v">${(E.pn[i]*100).toFixed(0)}%</span><div class="bar"><div style="width:${(E.pn[i]/mx*100).toFixed(0)}%"></div></div><span class="mk">オッズ ${(E.pm[i]*100).toFixed(0)}%</span>${markCell(AM,SM,i)}</div>`).join("")+asiNote(AM)+slitNote(SM)+`</div>`; };
   if(!E) return `<div class="vd-head"><div class="vd-race">${race}</div><div class="vd-call">オッズが取れていません</div>`
     +`<div class="vd-sub">3連単オッズが取れていないため、★★・◎・★・基本の買い目は出せません。</div></div>`;
   if(!E.useOri){
