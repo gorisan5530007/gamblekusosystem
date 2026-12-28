@@ -46,14 +46,16 @@ svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-l
 .seg button{flex:1;min-height:38px;border-radius:8px;font-size:14px;color:var(--sub)}
 .seg button[aria-pressed=true]{background:var(--panel2);color:var(--text);font-weight:700}
 /* 会場 */
-.vg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-@media(max-width:340px){.vg{grid-template-columns:repeat(2,1fr)}}
-.vc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 8px 9px;text-align:center;min-height:96px;display:flex;flex-direction:column;align-items:center;gap:1px}
+/* 2026-12-29: 24場を番号順(桐生→大村)に4列で固定。開催が無い場も同じ位置に出す */
+.vg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:minmax(88px,auto);gap:6px}
+.vc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 2px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1px}
 .vc:active,.rr:active{background:var(--panel2)}
-.vc b{font-size:17px}.vc span{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
-.vc em{font-style:normal;font-size:13px;color:var(--wake);font-variant-numeric:tabular-nums}
+.vc b{font-size:16px;white-space:nowrap}.vc span{font-size:12px;white-space:nowrap;color:var(--sub);font-variant-numeric:tabular-nums}
+.vc em{font-style:normal;font-size:12px;white-space:nowrap;color:var(--wake);font-variant-numeric:tabular-nums}
 .vc.near{border-color:var(--gold)}.vc.near em{color:var(--gold);font-weight:700}
 .vc.end b,.vc.end span{color:var(--faint)}
+.vc.none{background:none;border-style:dashed;cursor:default}.vc.none b,.vc.none span{color:var(--faint)}.vc.none b{font-weight:400}.vc .tag{padding:3px 4px}
+.msg{font-size:13px;color:var(--sub);text-align:center;margin-bottom:10px}
 .tags{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin-top:3px}
 .tag{font-size:11px;line-height:1;padding:3px 5px;border-radius:5px;background:var(--panel2);color:var(--sub);white-space:nowrap;font-weight:700}
 .tag.g{background:var(--gold);color:#241a00}.tag.h{background:var(--pos);color:#04240f}
@@ -227,11 +229,15 @@ const V=h=>{ const e=$("view"); if(e.dataset.h!==h){ e.dataset.h=h; e.innerHTML=
 function dRaces(){ const nm=now(), vs=[...new Set(RACES.map(x=>x.v))], rest=RACES.filter(x=>x.m>=nm).length;
   head("今日のレース",RACES.length?`${vs.length}場・残り${rest}レース`:"");
   if(ERR==="key") return V(KEYMSG());
-  if(!RACES.length) return V(ERR==="none"?empty("今日のレースはまだ届いていません","毎朝8時ごろに入ります。"):ERR?empty("読み込めませんでした",esc(ERR),`<button class="btn p" data-act="retry">もう一度</button>`):empty("読み込み中…"));
+  const wait=RACES.length?"":ERR==="none"?"今日のレースはまだ届いていません(毎朝8時ごろに入ります)":ERR?`読み込めませんでした(${esc(ERR)})。右上の更新を押してください`:"読み込み中…";
   let h=`<div class="seg" role="group" aria-label="並べ方"><button data-act="mode" data-v="v" aria-pressed="${VMODE==="v"}">会場から選ぶ</button><button data-act="mode" data-v="t" aria-pressed="${VMODE==="t"}">締切が近い順</button></div>`;
+  if(wait) h+=`<p class="msg">${wait}</p>`;
+  if(VMODE==="t"&&wait) return V(h);
   if(VMODE==="t"){ const L=RACES.filter(x=>x.m>nm-1).slice(0,40); h+=L.length?`<div class="rl">${L.map(x=>rrow(x,1)).join("")}</div>`:empty("今日のレースは全部終わりました"); return V(h); }
-  const C=vs.map(v=>{ const L=RACES.filter(x=>x.v===v), n=L.find(x=>x.m>=nm); return {v,n,last:L[L.length-1]}; }).sort((a,b)=>(a.n?a.n.m:9999)-(b.n?b.n.m:9999)||a.v-b.v);
-  h+=`<div class="vg">${C.map(({v,n,last})=>{ const o=n?info(v,n.r):null, near=n&&n.m-nm<=10; return `<button class="vc${near?" near":""}${n?"":" end"}" data-go="v/${v}"><b>${VEN[v]}</b>${n?`<span>${n.r}R ${hm(n.m)}</span><em>${left(n.m)}</em><div class="tags">${tags(o)}</div>`:`<span>終了</span><span>${last.r}Rまで</span>`}</button>`; }).join("")}</div>`;
+  h+=`<div class="vg">${VEN.slice(1).map((nam,q)=>{ const v=q+1, L=RACES.filter(x=>x.v===v), n=L.find(x=>x.m>=nm), last=L[L.length-1];
+    if(!last) return `<div class="vc none"><b>${nam}</b><span>${wait?"":"開催なし"}</span></div>`;
+    if(!n) return `<button class="vc end" data-go="v/${v}"><b>${nam}</b><span>終了</span></button>`;
+    const d=n.m-nm; return `<button class="vc${d<=10?" near":""}" data-go="v/${v}"><b>${nam}</b><span>${n.r}R ${hm(n.m)}</span>${d<100?`<em>${d<1?"まもなく":`あと${Math.floor(d)}分`}</em>`:""}<div class="tags">${tags(info(v,n.r))}</div></button>`; }).join("")}</div>`;
   V(h); }
 function rrow(x,vn){ const nm=now(), o=info(x.v,x.r), past=x.m<nm, near=!past&&x.m-nm<=10, t=tags(o,1);
   return `<button class="rr${past?" past":""}${near?" near":""}" data-go="r/${x.v}-${x.r}/${past?"kekka":"yoso"}"><span class="no">${vn?`${VEN[x.v]}<small>${x.r}R</small>`:`${x.r}R<small>${hm(x.m)}</small>`}</span><span class="md">${o.win?`結果 ${tk(o.win)}`:past?"結果待ち":t?"":"—"}${t?`<div class="tags">${t}</div>`:""}</span><span class="en">${past?"締切":`<b>${vn?hm(x.m):left(x.m)}</b>${vn?left(x.m):""}`}</span></button>`; }
@@ -280,7 +286,7 @@ function dPush(){ head("通知",RNOW?`${RNOW} 時点・今日出た目`:"今日�
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-28a${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-29${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
