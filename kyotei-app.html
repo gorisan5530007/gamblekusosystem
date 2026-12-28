@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="競艇デスク">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#0C141D">
+<title>競艇デスク アプリ版</title>
+<style>
+/* 2026-12-28: デスクのアプリ版。画面だけを作り、取得・判定・成績は中の iframe で動く今のデスク(kyotei-analysis-desk.html)に任せる。
+   計算をここに写さないこと(2か所になると食い違う) */
+:root{--ink:#0C141D;--panel:#131F2B;--panel2:#1A2B3B;--line:rgba(148,180,210,.18);--text:#E9EFF5;--sub:#9DB2C5;--faint:#7189A0;--wake:#41C6D9;--pos:#4CC97E;--neg:#F07B8A;--gold:#F2C14E;
+  --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--text);font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+:focus-visible{outline:2px solid var(--wake);outline-offset:-2px}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;max-width:720px;margin:0 auto}
+header{flex:none;padding:calc(var(--st) + 6px) 6px 6px;display:flex;align-items:center;min-height:calc(var(--st) + 54px);border-bottom:1px solid var(--line);background:var(--panel)}
+header .ic{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:10px}
+header .ic svg{width:24px;height:24px}
+header .ic:active{background:var(--panel2)}
+header .tt{flex:1;min-width:0;padding:0 6px}
+header h1{font-size:18px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header p{font-size:12px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+header p b{color:var(--gold)}
+.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin svg{animation:none;opacity:.4}}
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:12px 12px 24px}
+[hidden]{display:none!important}
+#desk{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--ink)}
+#desk.off{visibility:hidden;pointer-events:none;z-index:-1}
+nav{flex:none;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:var(--sb)}
+nav button{min-height:54px;font-size:11px;color:var(--faint);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+nav svg{width:24px;height:24px}
+nav button[aria-current=page]{color:var(--wake);font-weight:700}
+svg{fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px;margin-bottom:12px}
+.seg button{flex:1;min-height:38px;border-radius:8px;font-size:14px;color:var(--sub)}
+.seg button[aria-pressed=true]{background:var(--panel2);color:var(--text);font-weight:700}
+/* 会場 */
+.vg{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+@media(max-width:340px){.vg{grid-template-columns:repeat(2,1fr)}}
+.vc{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 8px 9px;text-align:center;min-height:96px;display:flex;flex-direction:column;align-items:center;gap:1px}
+.vc:active,.rr:active{background:var(--panel2)}
+.vc b{font-size:17px}.vc span{font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}
+.vc em{font-style:normal;font-size:13px;color:var(--wake);font-variant-numeric:tabular-nums}
+.vc.near{border-color:var(--gold)}.vc.near em{color:var(--gold);font-weight:700}
+.vc.end b,.vc.end span{color:var(--faint)}
+.tags{display:flex;flex-wrap:wrap;gap:3px;justify-content:center;margin-top:3px}
+.tag{font-size:11px;line-height:1;padding:3px 5px;border-radius:5px;background:var(--panel2);color:var(--sub);white-space:nowrap;font-weight:700}
+.tag.g{background:var(--gold);color:#241a00}.tag.h{background:var(--pos);color:#04240f}
+/* レースの行 */
+.rl{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--panel)}
+.rr{display:grid;grid-template-columns:62px 1fr auto;gap:8px;align-items:center;min-height:60px;padding:8px 12px;text-align:left;width:100%;border-bottom:1px solid var(--line)}
+.rr:last-child{border-bottom:0}
+.rr .no{font-size:20px;font-weight:700;line-height:1.15}.rr .no small{display:block;font-size:12px;font-weight:400;color:var(--sub)}
+.rr .md{min-width:0;font-size:13px;color:var(--sub)}.rr .md .tags{justify-content:flex-start;margin-top:2px}
+.rr .en{text-align:right;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rr .en b{display:block;font-size:16px;color:var(--text)}
+.rr.near .en b{color:var(--gold)}.rr.past .no{color:var(--faint)}
+.tk{display:inline-flex;gap:2px;vertical-align:middle}.tk i{font-style:normal;font-weight:700;width:22px;height:22px;border-radius:5px;display:grid;place-items:center;font-size:13px}
+.b1{background:#EFEFEA;color:#15202B}.b2{background:#1d2126;color:#fff;box-shadow:inset 0 0 0 1px #7a8794}.b3{background:#E23C43;color:#fff}.b4{background:#2F80E0;color:#fff}.b5{background:#F1C232;color:#1c1600}.b6{background:#3FA34D;color:#fff}
+/* 1レース */
+#rs{flex:none;background:var(--panel);border-bottom:1px solid var(--line)}
+.rn{display:flex;overflow-x:auto;scrollbar-width:none;padding:8px 8px 4px;gap:4px}.rn::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
+.rn button{flex:0 0 44px;height:44px;border-radius:9px;font-size:14px;color:var(--sub);position:relative;border:1px solid transparent}
+.rn button.past{color:var(--faint)}.rn button.on{background:var(--wake);color:#04262b;font-weight:700}
+.rn button.has::after{content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--gold)}
+.tabs{display:flex;overflow-x:auto;scrollbar-width:none}
+.tabs button{flex:1 0 auto;min-height:44px;padding:0 8px;font-size:14px;color:var(--sub);border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:var(--text);font-weight:700;border-color:var(--wake)}
+.cd{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+.cd h2{font-size:14px;margin-bottom:8px}.cd p.n{font-size:13px;color:var(--sub);margin-top:8px}
+.bt{display:grid;grid-template-columns:30px 1fr;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.bt:last-of-type{border-bottom:0}
+.bn{width:30px;height:30px;border-radius:7px;display:grid;place-items:center;font-weight:700;font-size:16px}
+.bt .nm{font-size:16px;font-weight:700}.bt .nm small{font-size:12px;font-weight:400;color:var(--sub);margin-left:6px}
+.bt .fl{color:var(--neg);font-weight:700}
+.kv{display:grid;grid-template-columns:repeat(5,1fr);gap:2px;margin-top:4px;text-align:center}
+.kv div{font-size:15px;font-variant-numeric:tabular-nums}.kv small{display:block;font-size:11px;color:var(--faint)}.kv .top{color:var(--gold);font-weight:700}
+.cx{display:grid;grid-template-columns:repeat(4,1fr);text-align:center;gap:4px}.cx small{display:block;font-size:11px;color:var(--faint)}.cx b{font-size:15px}
+table.t{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:14px;text-align:center}
+table.t th{font-size:11px;font-weight:400;color:var(--faint);padding:4px 1px}table.t td{padding:7px 1px;border-top:1px solid var(--line)}table.t .top{color:var(--gold);font-weight:700}
+.hd{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin-bottom:12px}.hd button{height:44px;border-radius:9px;font-weight:700;font-size:17px;opacity:.4}.hd button[aria-pressed=true]{opacity:1;outline:2px solid var(--wake);outline-offset:2px}
+.og td{padding:9px 0!important}.og td.v{color:var(--gold);font-weight:700}.og td.lo{color:var(--neg)}
+.or{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}.or:last-child{border:0}.or .k{width:26px;color:var(--faint);font-size:12px;text-align:right}.or .o{margin-left:auto;font-weight:700}.or .r{width:62px;text-align:right;font-size:13px;color:var(--sub)}.or .r.v{color:var(--gold);font-weight:700}
+.empty{text-align:center;color:var(--sub);padding:44px 16px}.empty b{display:block;color:var(--text);font-size:16px;margin-bottom:4px}
+.btn{display:block;width:100%;min-height:48px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-weight:700;margin-top:10px;text-align:center;line-height:46px;color:var(--text);text-decoration:none}
+.btn.p{background:var(--wake);color:#04262b;border-color:var(--wake)}
+#load{position:absolute;inset:0;background:var(--ink);display:grid;place-content:center;justify-items:center;gap:10px;text-align:center;padding:20px;z-index:3}
+#load .spin svg{width:34px;height:34px;color:var(--wake)}#load p{color:var(--sub);font-size:13px;max-width:320px}
+.nf{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:11px 12px;width:100%;text-align:left;border-bottom:1px solid var(--line)}.nf:last-child{border:0}.nf:active{background:var(--panel2)}
+.nf .h{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:14px}.nf .h b{font-size:15px}.nf .h .s{margin-left:auto;font-size:13px;color:var(--sub);white-space:nowrap}
+.nf .h .s.hit{color:var(--pos);font-weight:700}.nf .h .s.pre{color:var(--gold)}
+.nf .l{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px 12px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}.nf .l span.miss{opacity:.5}.nf .l span.ok{color:var(--pos);font-weight:700}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px 12px;padding:0 12px}.chips button{flex:none;min-height:38px;padding:0 13px;border-radius:19px;border:1px solid var(--line);font-size:13px;color:var(--sub)}.chips button[aria-pressed=true]{border-color:var(--wake);color:var(--text);background:var(--panel2);font-weight:700}
+.sw{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:52px}.sw span{flex:1}.sw small{display:block;color:var(--sub);font-size:12px}
+.sw i{width:50px;height:30px;border-radius:15px;background:#33475a;position:relative;flex:none}.sw i::after{content:"";position:absolute;width:26px;height:26px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .15s}.sw[aria-checked=true] i{background:var(--pos)}.sw[aria-checked=true] i::after{left:22px}
+.row2{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:50px;border-top:1px solid var(--line);text-align:left}.row2::after{content:"›";color:var(--faint);font-size:22px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+<symbol id="i-ref" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></symbol>
+<symbol id="i-race" viewBox="0 0 24 24"><path d="M3 15h18l-3 4H6zM7 15l3-6h5l2 6M3 22c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20a2 2 0 0 0 4 0"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/></symbol>
+<symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
+</defs></svg>
+<div id="app">
+  <header><button class="ic" id="back" aria-label="戻る"><svg><use href="#i-back"/></svg></button><div class="tt"><h1 id="ttl">レース</h1><p id="sub">読み込み中…</p></div><button class="ic" id="ref" aria-label="更新"><svg><use href="#i-ref"/></svg></button></header>
+  <div id="rs" hidden><div class="rn" id="rn"></div><div class="tabs" id="tabs" role="tablist"></div></div>
+  <main><div class="view" id="view"></div><iframe id="desk" class="off" title="デスク"></iframe><div id="load" hidden></div></main>
+  <nav id="nav"></nav>
+</div>
+<script>
+"use strict";
+const $=id=>document.getElementById(id), esc=t=>String(t==null?"":t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ls={get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } },set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }};
+const F=$("desk"); let W=null, D=null;                       /* W: 中のデスク */
+const X=s=>{ try{ return W.eval(s); }catch(e){ return null; } };  /* デスクの let / const を読む */
+const VEN=["","桐生","戸田","江戸川","平和島","多摩川","浜名湖","蒲郡","常滑","津","三国","びわこ","住之江","尼崎","鳴門","丸亀","児島","宮島","徳山","下関","若松","芦屋","福岡","唐津","大村"];
+const now=()=>{ const n=new Date(); return n.getHours()*60+n.getMinutes()+n.getSeconds()/60; };
+const ymd=()=>{ const n=new Date(); return `${n.getFullYear()}${String(n.getMonth()+1).padStart(2,"0")}${String(n.getDate()).padStart(2,"0")}`; };
+const hm=m=>`${Math.floor(m/60)}:${String(Math.floor(m%60)).padStart(2,"0")}`, mins=t=>{ const a=String(t).split(":"); return +a[0]*60+ +a[1]; };
+const left=m=>{ const d=m-now(); return d<0?"締切":d<1?"まもなく":d<60?`あと${Math.floor(d)}分`:`あと${Math.floor(d/60)}時間${Math.floor(d%60)}分`; };
+const tk=c=>`<span class="tk">${String(c).split("-").map(n=>`<i class="b${+n}">${+n}</i>`).join("")}</span>`;
+
+/* ── 中のデスク: 画面ごとに必要な部分だけ見せる ── */
+const SHOW={
+  yoso:["#racePanel","#comboOut,#autoMsg"], simu:["#racePanel","#m1Box"], data:["#racePanel,[data-fold=pattern],[data-fold=model],[data-fold=rc],[data-fold=kf],[data-fold=tenkai],[data-fold=hist],[data-fold=upset]","#tkBox,#rcBox,#stadiumCombo"],
+  res:["#resPanel",""], push:["#scanPanel",""], proxy:["#racePanel","#proxyBox,#autoMsg"], hand:["#racePanel,[data-fold=import],[data-fold=cond],[data-fold=entries],[data-fold=tickets]","#pasteBox,#comboMsg,#comboOut,#slitBox,#comboNoteBox"] };
+function css(){ let s="html,body{background:#0C141D!important}.wrap{padding:0 10px 28px!important;max-width:none!important}header.mast,footer{display:none!important}.panel{margin-top:10px!important;padding:12px!important}#racePanel{border:0!important;background:none!important;padding:0!important;margin-top:6px!important}#racePanel>h2{display:none!important}";
+  for(const [k,[a,b]] of Object.entries(SHOW)){ s+=`html[data-app=${k}] .wrap>*:not(style):not(:is(${a})){display:none!important}`; if(b) s+=`html[data-app=${k}] #racePanel>*:not(:is(${b})){display:none!important}`; }
+  return s+"html[data-app=simu] #m1Box>summary,html[data-app=simu] #m1Box>p.hint:not(#m1Wait),html[data-app=proxy] #proxyBox>summary{display:none!important}html[data-app=yoso] #autoMsg.ok,html[data-app=proxy] #autoMsg,html[data-app=hand] #autoMsg{display:none!important}html[data-app=simu] .wrap{padding:0 0 28px!important}html[data-app=simu] #racePanel,html[data-app=simu] #m1Box{margin:0!important;padding:0!important;border:0!important;background:none!important}#proxyBox input,#discordHook{background:#0F1926!important;color:#E9EFF5!important;border:1px solid rgba(148,180,210,.32)!important;border-radius:8px;min-height:46px;padding:8px 10px;font-size:16px!important}html[data-app=proxy] #proxyBox input{flex:1 1 100%!important;width:100%!important}html[data-app=push] #scanPanel>*:not(#pushBox){display:none!important}html[data-app=simu] #m1Frame{width:100%!important;margin-left:0!important}"; }
+let deskP=null;
+function desk(){ return deskP||(deskP=new Promise((ok,ng)=>{ const t=setTimeout(()=>ng(new Error("デスクの読み込みに時間がかかっています")),40000);
+  F.onload=()=>{ try{ W=F.contentWindow; D=W.document; if(typeof W.autoFetchCombo!=="function") throw new Error("デスクが読み込めません"); clearTimeout(t);
+      const st=D.createElement("style"); st.textContent=css(); D.head.appendChild(st);
+      W.pickTimeline=(v,r)=>go(`r/${v}-${r}/yoso`);              /* 成績の一覧などからレースを押したとき */
+      if(W.navigator.serviceWorker) W.navigator.serviceWorker.addEventListener("message",e=>{ if(e.data&&e.data.type==="openRace") openParam(e.data.race); });
+      ok(W); }catch(e){ clearTimeout(t); ng(e); } };
+  F.src="kyotei-analysis-desk.html?app=1"; })); }
+function reDesk(){ deskP=null; LD={busy:false,want:null,done:null}; W=D=null; SNAP=null; return desk(); }
+function face(k){ if(!D){ F.classList.add("off"); return; } if(k){ if(D.documentElement.dataset.app!==k){ D.documentElement.dataset.app=k; W.scrollTo(0,0); }
+    if(k==="simu") D.getElementById("m1Box").open=true; if(k==="push") D.getElementById("pushBox").open=true; if(k==="proxy") D.getElementById("proxyBox").open=true; if(k==="hand") D.getElementById("pasteBox").open=true;
+    if(k==="push"||k==="res"){ const p=D.getElementById(k==="res"?"resPanel":"scanPanel"); p.classList.remove("closed"); } }
+  F.classList.toggle("off",!k); $("view").hidden=!!k; }
+
+/* ── 今日のレースと通知(1分ごと) ── */
+let RACES=[], ROWS=[], RNOW="", ERR="", lastAt=0;
+{ const c=ls.get("kyoteiAppDay",null); if(c&&c.ymd===ymd()){ RACES=c.races||[]; } }
+async function load(force){ if(!W) await desk(); if(!W.pushCfg()){ ERR="key"; draw(); return; }
+  if(!force&&Date.now()-lastAt<50000) return; lastAt=Date.now(); $("ref").classList.add("spin");
+  try{ const old=RACES.length&&ls.get("kyoteiAppDay",{}).ymd===ymd();
+    const [s]=await Promise.all([!old||force?W.pushCall("status=1"):null, W.resLoad()]);
+    if(s&&Array.isArray(s.dls)){ RACES=s.dls.map(([v,r,m])=>({v,r,m})).sort((a,b)=>a.m-b.m||a.v-b.v); if(RACES.length) ls.set("kyoteiAppDay",{ymd:ymd(),races:RACES}); }
+    const R=X("RES"); if(R&&String(R.ymd)===ymd()){ ROWS=R.rows||[]; RNOW=R.now||""; } else ROWS=[];
+    ERR=RACES.length?"":"none"; }
+  catch(e){ ERR=e.message||"読み込めませんでした"; }
+  $("ref").classList.remove("spin"); index(); draw(true); }
+const REFC=new Set(["本線","抑え","狙い","シミュ","基本→2連単"]), ORD=["★★","★","◎","基本","期待値","ガチ","単勝","万舟"];
+let IDX={};
+function index(){ IDX={}; for(const x of ROWS){ const k=`${+x.v}-${+x.r}`, o=IDX[k]||(IDX[k]={c:{},win:null,hit:new Set()}); (o.c[x.cat]||(o.c[x.cat]=[])).push(x); if(x.win) o.win=x.win; if(x.res==="的中"&&!REFC.has(x.cat)) o.hit.add(x.cat); } }
+const info=(v,r)=>IDX[`${v}-${r}`]||{c:{},win:null,hit:new Set()};
+const tags=(o,all)=>ORD.filter(c=>o.c[c]&&(all||c!=="万舟")).map(c=>`<span class="tag${o.hit.has(c)?" h":["★★","★","◎"].includes(c)?" g":""}">${c}${o.hit.has(c)?" 的中":""}</span>`).join("");
+
+/* ── 画面の切り替え(#…) ── */
+const TABS=[["yoso","予想"],["shusso","出走表"],["choku","直前"],["odds","オッズ"],["simu","シミュ"],["kekka","結果"],["data","データ"]];
+let P={p:"races"};
+function parse(){ const h=location.hash.replace(/^#\/?/,""), a=h.split("/"); let m;
+  if(a[0]==="v"&&VEN[+a[1]]) return {p:"venue",v:+a[1]};
+  if(a[0]==="r"&&(m=/^(\d{1,2})-(\d{1,2})$/.exec(a[1]||""))&&VEN[+m[1]]&&+m[2]>=1&&+m[2]<=12) return {p:"race",v:+m[1],r:+m[2],t:TABS.some(t=>t[0]===a[2])?a[2]:"yoso"};
+  if(["push","res","set"].includes(a[0])) return {p:a[0],s:a[1]||""};
+  return {p:"races"}; }
+function go(h,rep){ const u="#/"+h; if(rep){ history.replaceState(null,"",u); route(); } else if(location.hash===u) route(); else location.hash=u; }
+function openParam(s){ const m=/^(\d{1,2})-(\d{1,2})$/.exec(s||""); if(m) go(`r/${+m[1]}-${+m[2]}/yoso`); }
+window.addEventListener("hashchange",route);
+function route(){ const o=P; P=parse(); if(P.p!==o.p||P.v!==o.v||P.s!==o.s) $("view").scrollTop=0; draw(); if(P.p==="race") openRace(P.v,P.r); if(ERR==="key"&&W&&W.pushCfg()){ ERR=""; load(true).catch(()=>{}); } }
+
+/* ── レースの取得: 1つずつ。続けて押されたら最後のレースだけ取り直す(混ざらないように) ── */
+let LD={busy:false,want:null,done:null}, SNAP=null, LERR="";
+async function openRace(v,r,force){ const k=`${v}-${r}`, L=LD; if(force&&!L.busy) L.done=null; L.want=k; if(L.busy||L.done===k){ draw(); return; }
+  L.busy=true; LERR=""; draw();
+  try{ await desk(); if(L!==LD){ return openRace(v,r); } if(!W.pushCfg()) throw new Error("key");
+    while(L.want!==L.done){ const w=L.want, [a,b]=w.split("-"), n=new Date(); L.done=null; SNAP=null;
+      D.getElementById("comboVenue").value=VEN[+a]; D.getElementById("comboRno").value=b; D.getElementById("comboDate2").value=`${n.getFullYear()}-${String(n.getMonth()+1).padStart(2,"0")}-${String(n.getDate()).padStart(2,"0")}`;
+      try{ W.renderComboLinks(); }catch(e){}
+      W.__edge=null; W.__lastAuto=null; D.getElementById("comboOut").innerHTML="";
+      await Promise.race([W.autoFetchCombo(true),new Promise((_,ng)=>setTimeout(()=>ng(new Error("time")),60000))]);
+      if(L!==LD) return; L.done=w; if(L.want===w){ const A=W.__lastAuto||{}; if(A.prog!=="ok") throw new Error("出走表が取れませんでした: "+(A.prog||"")); snap(w); } } }
+  catch(e){ if(L!==LD) return; LERR=e.message||"取れませんでした"; if(LERR==="time"){ LERR="時間がかかりすぎたので止めました"; L.busy=false; reDesk().catch(()=>{}); } L.done=L.want=null; }
+  L.busy=false; draw(); }
+const num=(id)=>{ const v=parseFloat((D.getElementById(id)||{}).value); return isFinite(v)?v:null; }, val=id=>(D.getElementById(id)||{}).value||"";
+function snap(k){ const A=W.__lastAuto||{}, ck=A.choku==="ok", ori=X("origData")||[], pt=W.__parts, ex=W.__exst||[], mno=W.__mno||[], prog=val("comboProg").replace(/\u3000/g," ");
+  const B=[1,2,3,4,5,6].map(i=>{ const reg=val("reg"+i), f=X("FANDB")&&reg?X("FANDB")[reg]:null, o=/^ok/.test(A.ori||"")?ori[i-1]:null; return {i,reg,name:f?f[0]:"",cls:val("cls"+i),nat:num("nat"+i),loc:num("loc"+i),mot:num("mot"+i),mno:mno[i-1],bot:num("bot"+i),st:num("st"+i),f:num("f"+i),
+      exh:ck?(pt&&pt.exh?pt.exh[i-1]:num("exh"+i)):null,tilt:ck&&pt&&pt.tilt?pt.tilt[i-1]:null,big:ck&&pt&&pt.big?pt.big[i-1]:null,crs:ck?num("crs"+i):null,est:ck?ex[i-1]:null,lap:o?o.lap:null,turn:o?o.turn:null,str:o&&!(W.__oritenLast||{}).nostraight?o.straight:null}; });
+  const om=X("oddsMap")||{}, E=W.__edge, T=Object.values(om).reduce((s,o)=>s+(parseFloat(o)>0?1/parseFloat(o):0),0);
+  const ood=A.odds==="ok"?Object.entries(om).map(([c,o])=>({c,o:parseFloat(o),r:E&&E.useOri&&E.ratio?E.ratio[c]:null})).filter(x=>x.o>0).sort((a,b)=>a.o-b.o):[];
+  SNAP={k,A,B,ck,scr:W.__scratched||[],odds:ood,T,wind:D.getElementById("windlabel").textContent,ws:num("wspd"),wv:num("wave"),we:val("weather"),stab:val("stab")==="1",ty:val("raceType"),at:hm(now())}; }
+
+/* ── 描く ── */
+const NAV=[["races","レース","i-race"],["push","通知","i-bell"],["res","成績","i-chart"],["set","設定","i-set"]];
+$("nav").innerHTML=NAV.map(([p,t,i])=>`<button data-go="${p==="races"?"":p}" data-p="${p}"><svg><use href="#${i}"/></svg>${t}</button>`).join("");
+function head(t,s,b){ $("ttl").textContent=t; $("sub").innerHTML=s||""; $("back").hidden=!b; }
+let VMODE=ls.get("kyoteiAppList","v"), OH=1, OM="n", NC=ls.get("kyoteiAppNc","top");
+function empty(b,p,btn){ return `<div class="empty"><b>${b}</b>${p||""}${btn||""}</div>`; }
+const KEYMSG=()=>empty("最初に中継の鍵を入れてください","今のデスクで使っているものと同じです。同じ端末・同じホーム画面のアイコンから開けば引き継がれます。",`<button class="btn p" data-go="set/proxy">鍵を入れる</button>`);
+function draw(){ const pg=P.p, nv=pg==="venue"||pg==="race"?"races":pg; document.querySelectorAll("#nav button").forEach(b=>b.dataset.p===nv?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
+  $("rs").hidden=pg!=="race"; $("load").hidden=true; $("ref").hidden=pg==="set";
+  if(pg==="races") return dRaces(); if(pg==="venue") return dVenue(); if(pg==="race") return dRace(); if(pg==="push") return dPush();
+  if(pg==="res"){ head("成績",RNOW?`${RNOW} 時点`:""); return deskView("res"); }
+  if(P.s&&SHOW[P.s]){ head({push:"通知の設定",proxy:"中継のURLと鍵",hand:"手で入力・くわしい分析"}[P.s]||"設定","",1); return deskView(P.s); }
+  dSet(); }
+function deskView(k){ if(W){ face(k); return; } face(null); $("view").hidden=true; loading("読み込み中"); desk().then(draw).catch(e=>{ if(!W) fail(e.message); }); }
+function loading(t,p){ const l=$("load"); l.hidden=false; l.innerHTML=`<div class="spin"><svg><use href="#i-ref"/></svg></div><b>${esc(t)}</b><p>${esc(p||"")}</p>`; }
+function fail(t){ const l=$("load"); l.hidden=false; l.innerHTML=`<b>読み込めませんでした</b><p>${esc(t)}</p><button class="btn p" data-act="retry" style="width:200px">もう一度</button>`; }
+const V=h=>{ const e=$("view"); if(e.dataset.h!==h){ e.dataset.h=h; e.innerHTML=h; } face(null); e.hidden=false; };
+function dRaces(){ const nm=now(), vs=[...new Set(RACES.map(x=>x.v))], rest=RACES.filter(x=>x.m>=nm).length;
+  head("今日のレース",RACES.length?`${vs.length}場・残り${rest}レース`:"");
+  if(ERR==="key") return V(KEYMSG());
+  if(!RACES.length) return V(ERR==="none"?empty("今日のレースはまだ届いていません","毎朝8時ごろに入ります。"):ERR?empty("読み込めませんでした",esc(ERR),`<button class="btn p" data-act="retry">もう一度</button>`):empty("読み込み中…"));
+  let h=`<div class="seg" role="group" aria-label="並べ方"><button data-act="mode" data-v="v" aria-pressed="${VMODE==="v"}">会場から選ぶ</button><button data-act="mode" data-v="t" aria-pressed="${VMODE==="t"}">締切が近い順</button></div>`;
+  if(VMODE==="t"){ const L=RACES.filter(x=>x.m>nm-1).slice(0,40); h+=L.length?`<div class="rl">${L.map(x=>rrow(x,1)).join("")}</div>`:empty("今日のレースは全部終わりました"); return V(h); }
+  const C=vs.map(v=>{ const L=RACES.filter(x=>x.v===v), n=L.find(x=>x.m>=nm); return {v,n,last:L[L.length-1]}; }).sort((a,b)=>(a.n?a.n.m:9999)-(b.n?b.n.m:9999)||a.v-b.v);
+  h+=`<div class="vg">${C.map(({v,n,last})=>{ const o=n?info(v,n.r):null, near=n&&n.m-nm<=10; return `<button class="vc${near?" near":""}${n?"":" end"}" data-go="v/${v}"><b>${VEN[v]}</b>${n?`<span>${n.r}R ${hm(n.m)}</span><em>${left(n.m)}</em><div class="tags">${tags(o)}</div>`:`<span>終了</span><span>${last.r}Rまで</span>`}</button>`; }).join("")}</div>`;
+  V(h); }
+function rrow(x,vn){ const nm=now(), o=info(x.v,x.r), past=x.m<nm, near=!past&&x.m-nm<=10, t=tags(o,1);
+  return `<button class="rr${past?" past":""}${near?" near":""}" data-go="r/${x.v}-${x.r}/${past?"kekka":"yoso"}"><span class="no">${vn?`${VEN[x.v]}<small>${x.r}R</small>`:`${x.r}R<small>${hm(x.m)}</small>`}</span><span class="md">${o.win?`結果 ${tk(o.win)}`:past?"結果待ち":t?"":"—"}${t?`<div class="tags">${t}</div>`:""}</span><span class="en">${past?"締切":`<b>${vn?hm(x.m):left(x.m)}</b>${vn?left(x.m):""}`}</span></button>`; }
+function dVenue(){ const L=RACES.filter(x=>x.v===P.v).sort((a,b)=>a.r-b.r), n=L.find(x=>x.m>=now()); head(VEN[P.v],n?`次は ${n.r}R ${hm(n.m)}・<b>${left(n.m)}</b>`:"今日は終了",1);
+  if(ERR==="key") return V(KEYMSG()); V(L.length?`<div class="rl">${L.map(x=>rrow(x)).join("")}</div>`:empty("今日の開催はありません")); }
+let rsK="";
+function dRace(){ const {v,r,t}=P, k=`${v}-${r}`, L=RACES.filter(x=>x.v===v), x=L.find(y=>y.r===r), nm=now(), rdy=LD.done===k&&SNAP&&SNAP.k===k;
+  head(`${VEN[v]} ${r}R`,x?`締切 ${hm(x.m)}・<b>${left(x.m)}</b>${rdy?`・${SNAP.at}に取得`:""}`:rdy?`${SNAP.at}に取得`:"",1); $("ref").classList.toggle("spin",LD.busy);
+  $("rn").innerHTML=[1,2,3,4,5,6,7,8,9,10,11,12].map(n=>{ const y=L.find(z=>z.r===n), o=info(v,n).c; return `<button data-go="r/${v}-${n}/${t}" data-rep="1" class="${n===r?"on":""}${y&&y.m<nm?" past":""}${o["★★"]||o["★"]||o["◎"]?" has":""}"${n===r?' aria-current="true"':""}>${n}R</button>`; }).join("");
+  $("tabs").innerHTML=TABS.map(([a,b])=>`<button role="tab" data-go="r/${k}/${a}" data-rep="1" aria-selected="${a===t}">${b}</button>`).join("");
+  if(rsK!==k+t){ rsK=k+t; const a=$("rn").querySelector(".on"), b=$("tabs").querySelector("[aria-selected=true]"); $("rn").scrollLeft=a.offsetLeft-$("rn").clientWidth/2+22; $("tabs").scrollLeft=b.offsetLeft-$("tabs").clientWidth/2+30; $("view").scrollTop=0; }
+  if(t==="kekka") return dKekka(v,r,x);
+  if(LERR&&!LD.busy&&!rdy){ if(LERR==="key") return V(KEYMSG()); face(null); $("view").hidden=true; return fail(LERR); }
+  if(!rdy){ face(null); $("view").hidden=true; return loading(`${VEN[v]} ${r}Rを取得しています`,"出走表・直前情報・オッズ・オリジナル展示"); }
+  if(t==="yoso"||t==="simu"||t==="data"){ if(t==="simu"&&!SNAP.ck) return V(empty("まだシミュは動かせません","直前情報(展示)が出ると動きます。")); return face(t); }
+  ({shusso:dShusso,choku:dChoku,odds:dOdds})[t](); }
+const best=(a,hi)=>{ const b=a.filter(x=>x!=null&&isFinite(x)); return b.length?(hi?Math.max(...b):Math.min(...b)):null; }, fx=(x,n)=>x==null||!isFinite(x)?"—":x.toFixed(n);
+const live=()=>SNAP.B.filter(b=>!SNAP.scr.includes(b.i)), sline=b=>SNAP.scr.includes(b.i)?'<span class="fl">欠場</span>':"";
+function dShusso(){ const B=live(), M={nat:best(B.map(b=>b.nat),1),loc:best(B.map(b=>b.loc),1),mot:best(B.map(b=>b.mot),1),bot:best(B.map(b=>b.bot),1),st:best(B.map(b=>b.st))};
+  const c=(b,k,n,l)=>`<div class="${b[k]!=null&&b[k]===M[k]?"top":""}"><small>${l}</small>${fx(b[k],n)}${k==="mot"&&b.mno?`<small>${b.mno}号機</small>`:""}</div>`;
+  V(`<div class="cd"><h2>出走表${SNAP.ty?`・${esc(SNAP.ty)}`:""}</h2>${SNAP.B.map(b=>`<div class="bt"><span class="bn b${b.i}">${b.i}</span><div><div class="nm">${esc(b.name||(b.reg?"登録 "+b.reg:"—"))}<small>${esc(b.cls)}${b.reg?`・${esc(b.reg)}`:""}${b.f>0?` <span class="fl">F${b.f}</span>`:""} ${sline(b)}</small></div><div class="kv">${c(b,"nat",2,"全国勝率")}${c(b,"loc",2,"当地勝率")}${c(b,"mot",1,"モーター")}${c(b,"bot",1,"ボート")}${c(b,"st",2,"平均ST")}</div></div></div>`).join("")}<p class="n">モーター・ボートは2連率(%)。黄色はこのレースで一番良い数字です。</p></div>`); }
+function dChoku(){ const S=SNAP; if(!S.ck) return V(empty("直前情報はまだ出ていません","展示が終わると出ます。右上の更新を押してください。"));
+  const B=live(), k=["exh","lap","turn","str"], M=Object.fromEntries(k.map(q=>[q,best(B.map(b=>b[q]))])), c=(b,q)=>`<td class="${b[q]!=null&&b[q]===M[q]?"top":""}">${fx(b[q],2)}</td>`;
+  const st=b=>b.est==null?"—":b.est<0?`<span style="color:var(--neg)">F.${String(Math.round(-b.est*100)).padStart(2,"0")}</span>`:"."+String(Math.round(b.est*100)).padStart(2,"0");
+  const T=(h,f,L)=>`<table class="t"><tr>${h.map(x=>`<th>${x}</th>`).join("")}</tr>${L.map(f).join("")}</table>`, n=b=>`<td><span class="bn b${b.i}" style="margin:auto">${b.i}</span></td>`;
+  V(`<div class="cd"><h2>水面</h2><div class="cx"><div><small>天候</small><b>${esc(S.we||"—")}</b></div><div><small>風</small><b>${S.ws==null?"—":S.ws+"m"}</b></div><div><small>風向き</small><b>${esc(S.wind||"—")}</b></div><div><small>波</small><b>${S.wv==null?"—":S.wv+"cm"}</b></div></div>${S.stab?'<p class="n">安定板を使用しています</p>':""}</div>
+  <div class="cd"><h2>展示タイム</h2>${T(["艇","展示","一周","まわり足","直線","チルト"],b=>`<tr>${n(b)}${c(b,"exh")}${c(b,"lap")}${c(b,"turn")}${c(b,"str")}<td>${fx(b.tilt,1)}</td></tr>`,S.B)}${/^ok/.test(S.A.ori||"")?"":`<p class="n">オリジナル展示: ${esc(S.A.ori||"まだ出ていません")}</p>`}</div>
+  <div class="cd"><h2>スタート展示</h2>${T(["コース","艇","ST"],b=>`<tr><td>${b.crs??"—"}</td>${n(b)}<td><b>${st(b)}</b></td></tr>`,B.slice().sort((a,b)=>(a.crs||9)-(b.crs||9)))}</div>`); }
+function dOdds(){ const S=SNAP; if(!S.odds.length) return V(empty("オッズはまだ取れていません",esc(S.A.odds||"")));
+  const seg=`<div class="seg"><button data-act="om" data-v="n" aria-pressed="${OM==="n"}">人気順</button><button data-act="om" data-v="h" aria-pressed="${OM==="h"}">1着から</button></div>`, ev=S.odds.some(x=>x.r!=null), good=x=>x.r!=null&&x.r>=1.2;
+  const note=`<p class="n">3連単・${S.at}に取得。${ev?"黄色は、AIの確率がオッズの見込みの1.2倍以上の目(割安度)です。":"オリジナル展示がそろうと、割安度も出ます。"}</p>`;
+  if(OM==="n") return V(seg+`<div class="cd">${S.odds.slice(0,40).map((x,i)=>`<div class="or"><span class="k">${i+1}</span>${tk(x.c)}<span class="o">${x.o>=100?x.o.toFixed(0):x.o.toFixed(1)}倍</span>${ev?`<span class="r${good(x)?" v":""}">${x.r==null?"":"割安"+x.r.toFixed(2)}</span>`:""}</div>`).join("")}${note}</div>`);
+  const m=Object.fromEntries(S.odds.map(x=>[x.c,x])), o=[1,2,3,4,5,6].filter(i=>i!==OH);
+  V(seg+`<div class="hd">${[1,2,3,4,5,6].map(i=>`<button class="b${i}" data-act="oh" data-v="${i}" aria-pressed="${i===OH}" aria-label="1着 ${i}号艇">${i}</button>`).join("")}</div><div class="cd"><table class="t og"><tr><th>3着＼2着</th>${o.map(j=>`<th><span class="bn b${j}" style="margin:auto;width:26px;height:26px;font-size:14px">${j}</span></th>`).join("")}</tr>${o.map(q=>`<tr><td><span class="bn b${q}" style="margin:auto;width:26px;height:26px;font-size:14px">${q}</span></td>${o.map(j=>{ const x=j===q?null:m[`${OH}-${j}-${q}`]; return `<td class="${x&&good(x)?"v":""}">${j===q?"":x?(x.o>=100?x.o.toFixed(0):x.o.toFixed(1)):"—"}</td>`; }).join("")}</tr>`).join("")}</table>${note}</div>`); }
+const CN={"本線":"参考 本線","抑え":"参考 抑え","狙い":"参考 狙い","シミュ":"シミュ1点","単勝":"単勝(AI)","万舟":"万舟狙い"};
+function dKekka(v,r,x){ const o=info(v,r), cs=[...ORD,"本線","抑え","狙い","シミュ"].filter(c=>o.c[c]), jcd=String(v).padStart(2,"0");
+  const L=c=>{ const a=o.c[c].slice().sort((p,q)=>p.c<q.c?-1:1), h=a.find(y=>y.res==="的中"); return `<div class="or" style="flex-wrap:wrap"><b style="width:100%;font-size:14px">${CN[c]||c}${h?` <span style="color:var(--pos)">的中 ${(+h.pay).toLocaleString()}円</span>`:""}</b>${a.map(y=>`<span style="${y.res==="はずれ"?"opacity:.45":""}">${tk(y.c)} <small>${y.o?(+y.o).toFixed(1):""}</small></span>`).join("")}</div>`; };
+  V(`<div class="cd" style="text-align:center"><h2>3連単の結果</h2>${o.win?`<div style="transform:scale(1.5);margin:14px 0">${tk(o.win)}</div>`:`<p style="color:var(--sub);padding:8px 0">${x&&x.m>=now()?`まだ締切前です(${left(x.m)})`:"結果待ち、または記録がありません"}</p>`}<a class="btn" target="_blank" rel="noopener" href="https://www.boatrace.jp/owsp/sp/race/raceresult?rno=${String(r).padStart(2,"0")}&jcd=${jcd}&hd=${ymd()}">公式の結果を開く</a></div>`
+   +(cs.length?`<div class="cd"><h2>このレースで出た目</h2>${cs.map(L).join("")}<p class="n">締切10分前ごろの判定で出た目です。小さい数字は判定したときのオッズ(倍)。</p></div>`:"")); }
+function dPush(){ head("通知",RNOW?`${RNOW} 時点・今日出た目`:"今日出た目"); if(ERR==="key") return V(KEYMSG());
+  const C=[["top","★★・★・◎"],["all","全部"],["基本","基本"],["期待値","期待値"],["ガチ","ガチ"],["単勝","単勝(AI)"],["万舟","万舟狙い"]], ok=c=>NC==="all"?!REFC.has(c):NC==="top"?["★★","★","◎"].includes(c):c===NC, G=new Map();
+  ROWS.filter(x=>ok(x.cat)).forEach(x=>{ const k=`${x.v}|${x.r}|${x.cat}`; (G.get(k)||G.set(k,[]).get(k)).push(x); });
+  const MR=NC==="万舟"||NC==="all"?W&&W.manRank?W.manRank(ROWS):null:null, A=[...G.values()].sort((a,b)=>mins(b[0].dl)-mins(a[0].dl)||ORD.indexOf(a[0].cat)-ORD.indexOf(b[0].cat)), nm=now();
+  V(`<div class="chips" role="group" aria-label="区分">${C.map(([a,b])=>`<button data-act="nc" data-v="${a}" aria-pressed="${NC===a}">${b}</button>`).join("")}</div>`+(A.length?`<div class="rl">${A.slice(0,60).map(L=>{ const x=L[0], h=L.find(y=>y.res==="的中"), w=L.some(y=>y.res!=="的中"&&y.res!=="はずれ"), pre=w&&mins(x.dl)>nm;
+    return `<button class="nf" data-go="r/${+x.v}-${+x.r}/${pre?"yoso":"kekka"}"><span class="h"><span class="tag${["★★","★","◎"].includes(x.cat)?" g":""}">${CN[x.cat]||x.cat}</span><b>${esc(VEN[+x.v])} ${+x.r}R</b><span class="s ${h?"hit":pre?"pre":""}">${h?`的中 ${(+h.pay).toLocaleString()}円`:pre?`${left(mins(x.dl))}`:w?"結果待ち":"はずれ"}</span></span><span class="l">${L.slice().sort((a,b)=>a.c<b.c?-1:1).map(y=>`<span class="${y.res==="的中"?"ok":y.res==="はずれ"?"miss":""}">${MR&&MR.get(y)?`上位${MR.get(y)} `:""}${tk(y.c)} ${y.o?(+y.o).toFixed(1)+"倍":""}</span>`).join("")}</span></button>`; }).join("")}</div>`:empty("まだありません","判定は締切の10分ほど前に出ます。"))); }
+function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
+  V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
+  <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-28a${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
+
+document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; const a=b.dataset.act, v=b.dataset.v;
+  if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
+  if(a==="mode"){ VMODE=v; ls.set("kyoteiAppList",v); draw(); } else if(a==="om"){ OM=v; draw(); } else if(a==="oh"){ OH=+v; draw(); } else if(a==="nc"){ NC=v; ls.set("kyoteiAppNc",v); draw(); }
+  else if(a==="retry"){ if(!W) reDesk().catch(()=>{}); if(P.p==="race"){ LERR=""; openRace(P.v,P.r,true); } else { ERR=""; draw(); load(true).catch(x=>{ ERR=x.message; draw(); }); } }
+  else if(a==="appmode"){ try{ const on=localStorage.getItem("kyoteiAppMode")==="1"; on?localStorage.removeItem("kyoteiAppMode"):localStorage.setItem("kyoteiAppMode","1"); }catch(x){} draw(); }
+  else if(a==="old") location.href="kyotei-analysis-desk.html?desk=1"; });
+$("back").onclick=()=>{ if(P.p==="race") go(`v/${P.v}`,1); else if(P.p==="venue") go("",1); else go("set",1); };
+$("ref").onclick=()=>{ if(P.p==="race"&&P.t!=="kekka"){ if(!LD.busy) openRace(P.v,P.r,true); } else load(true).catch(e=>{ ERR=e.message; draw(); }); };
+setInterval(()=>{ if(document.visibilityState!=="visible") return; if(RACES.length&&ls.get("kyoteiAppDay",{}).ymd!==ymd()){ RACES=[]; ROWS=[]; index(); } load().catch(()=>{}); if(["races","venue"].includes(P.p)) draw(); else if(P.p==="race") headTick(); },20000);
+function headTick(){ const x=RACES.find(y=>y.v===P.v&&y.r===P.r); if(x) $("sub").innerHTML=`締切 ${hm(x.m)}・<b>${left(x.m)}</b>${SNAP&&SNAP.k===`${P.v}-${P.r}`?`・${SNAP.at}に取得`:""}`; }
+document.addEventListener("visibilitychange",()=>{ if(document.visibilityState==="visible") load().catch(()=>{}); });
+{ const q=(location.search.match(/[?&]race=([0-9-]+)/)||[])[1]; if(q){ history.replaceState(null,"",location.pathname+"#/"+`r/${q}/yoso`); } }
+P=parse(); draw(); desk().then(()=>{ route(); return load(true); }).catch(e=>{ ERR=e.message; draw(); });
+</script>
+</body>
+</html>

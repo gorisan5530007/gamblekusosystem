@@ -2,6 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
+<script>/* 2026-12-28l: 「いつもアプリ版で開く」にした端末では、アプリ版(kyotei-app.html)へ。?desk=1 で開けば今までのデスクのまま */
+try{ if(window.top===window&&/^https?:/.test(location.protocol)&&localStorage.getItem("kyoteiAppMode")==="1"&&!/[?&](desk|scan|embed|app)=1/.test(location.search)) location.replace("kyotei-app.html"+((location.search.match(/[?&]race=[0-9-]+/)||[""])[0].replace("&","?"))); }catch(e){}</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -318,6 +320,8 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 <header class="mast">
   <h1>KYOTEI ANALYSIS DESK<span class="dot">.</span></h1>
   <span class="jp">ボートレース確率・期待値分析ツール</span>
+  <a id="appLink" href="kyotei-app.html" hidden style="color:#06272C;background:var(--wake);font-weight:700;font-size:13px;text-decoration:none;border-radius:8px;padding:10px 14px">アプリ版で開く</a>
+  <script>if(/^https?:/.test(location.protocol)) document.getElementById("appLink").hidden=false;</script>
 </header>
 
 <!-- ══ 今日のレース ══ -->
@@ -1184,7 +1188,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-28k</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-28l</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
