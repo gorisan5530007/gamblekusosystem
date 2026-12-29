@@ -2,7 +2,7 @@ name: ページをCloudflareに置く
 on:
   push:
     branches: [main]
-    paths: ["*.html", "*.js", "*.webmanifest", "*.png", "robots.txt", "assets/**", "site/**", ".github/workflows/deploy-site.yml"]
+    paths: ["*.html", "*.js", "*.webmanifest", "*.png", "robots.txt", "assets/**", "tan/**", "site/**", ".github/workflows/deploy-site.yml"]
   workflow_run:
     workflows: ["スマホ版デスクのデータをパソコン版にそろえる"]   # その仕組みの保存では push の合図が出ないので、終わったあとにも置き直す
     types: [completed]
@@ -19,7 +19,7 @@ jobs:
           mkdir _site
           cp index.html kyotei-app.html kyotei-analysis-desk.html kyotei-live.html kyotei-stats.html kyotei-stats-mobile.html kyotei-1mark.html kyotei-frames.html kyotei-video-tracker.html _site/
           cp sw.js manifest.webmanifest icon-192.png icon-512.png robots.txt _site/
-          cp -r assets _site/
+          cp -r assets tan _site/
           printf '<!doctype html><meta charset="utf-8"><title>見つかりません</title><p>ページが見つかりません。<a href="/kyotei-analysis-desk.html">デスクへ</a></p>' > _site/404.html
           ls -la _site
       - uses: actions/setup-node@v4

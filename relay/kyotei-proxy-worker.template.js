@@ -52,6 +52,7 @@ export default {
       if (u.searchParams.get("q")) { const m = await env.KV.get(k + ":c"); return new Response(JSON.stringify({ ok: !!m, c: m || "" }), { headers: { ...cors, "Content-Type": "application/json" } }); }
       const b = await env.KV.get(k, "arrayBuffer"); if (!b) return new Response("none", { status: 404, headers: cors });
       return new Response(b, { headers: { ...cors, "Content-Type": "video/webm", "Cache-Control": "public, max-age=600" } }); }
+    if (u.searchParams.has("tw")) { try { return await twApi(request, env, cors); } catch (e) { return new Response(JSON.stringify({ error: "中継のエラーです。少し待ってください" }), { status: 500, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } }   // 2026-12-30: AI単勝の専用アプリ(合言葉か鍵。本文で受け取る)
     if (u.searchParams.get("key") !== KEY) return new Response("bad key", { status: 401, headers: cors });
     if (u.searchParams.has("m1vidput") && request.method === "POST") { const vr = u.searchParams.get("m1vidput") || ""; if (!/^\d{1,2}-\d{1,2}$/.test(vr)) return new Response("bad", { status: 400, headers: cors });
       const b = await request.arrayBuffer(); if (b.byteLength < 1000 || b.byteLength > 20e6) return new Response("size", { status: 400, headers: cors });
@@ -90,7 +91,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-29d";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-30a";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -404,7 +405,7 @@ async function sendPush(KV, title, body, tag, only, url) {
     } catch (e) { errs.push(String(e).slice(0, 60)); }
   }
   if (dead.length) await KV.put("subs", JSON.stringify(all.filter(s => !dead.includes(s.endpoint))));   // もう届かない宛先は消す
-  return { sent, n: subs.length, errs };
+  return { sent, n: subs.length, errs, ...(only && dead.length ? { dead } : {}) };
 }
 
 /* 2026-12-08: パソコンの見張りの合図が30分来なければ、スマホに知らせる(7:30〜23:30の間・止まっている間は1回だけ) */
@@ -856,7 +857,67 @@ async function tanApi(request, KV, q, J) {
   let sent = null;
   if (L.length) { const items = L.map(x => ({ cat: "単勝", line: `単勝 ${x[0]}号艇 ${x[4] ? `${x[4].toFixed(1)}倍 ${x[4] >= tanBe(x[2]) ? "◯" : "✕"}` : ""}分岐${tanBe(x[2]).toFixed(1)}倍(AI ${(x[2] * 100).toFixed(0)}%)` }));
     const [v, r] = k.split("-"); sent = await sendPushRace(KV, `${VEN[+v]} ${r}R(締切${dlS})`, items, " ※試し中。分岐オッズ以上なら買い(◯)。締切までに大きく動くので直前に確認を", `tan-${k}`, `kyotei-analysis-desk.html?race=${k}`); }
+  if (L.length) { try { await twPush(KV, k, T[k], now); } catch (e) {} }   // 2026-12-30: 専用アプリの端末へ(失敗しても上の通知には影響しない)
   return J({ ok: true, n: L.length, sent });
+}
+/* ── 2026-12-30: AI単勝の専用アプリ(tan/index.html) ──
+   入口は ?tw=1 だけ(POST)。本文 { key } なら本人、{ code, dev } なら会員(合言葉)。鍵も合言葉もURLには載せない。
+   会員に返すのは自分たちで計算したもの(号艇・分岐オッズ・AIの1着率)と当たり外れ・払戻だけ。公式のオッズは返さない(会員は公式サイトで自分で見る)。
+   保存: tw:mem = { 合言葉: { n: 名前, until: 年月日, dev: [端末], at } } / tw:subs = 通知の宛先 / tw:days = 終わった日の集計 { 年月日: [点, 的中, 払戻] }
+   会員の宛先は subs と分ける(subs は10件までで、パソコン停止の知らせも届いてしまうため) */
+const TW_FROM = "20261228", TW_DEV = 3, TW_SUBS = 30;
+const twDay = (ymd, n) => new Date(Date.UTC(+ymd.slice(0, 4), +ymd.slice(4, 6) - 1, +ymd.slice(6) + n)).toISOString().slice(0, 10).replace(/-/g, "");
+const twRows = (tan, R, own) => joinResults({ picks: [], tan }, R).rows.filter(x => x.cat === "単勝").map(x => ({ v: x.v, r: x.r, dl: x.dl, at: x.at, c: +x.c, be: x.be, p: ((tan[`${x.v}-${x.r}`].L || []).find(t => t[0] === +x.c) || [])[2] || null, res: x.res, pay: x.pay, win: x.win, ...(own ? { o: x.o } : {}) }));
+async function twDays(KV, ymd) {   // 昨日までの日別。1度数えた日は残す(結果は7日で消えるため)
+  const D = (await KV.get("tw:days", "json")) || {}; let ch = 0;
+  for (let d = twDay(ymd, -1), i = 0; d >= TW_FROM && i < 60 && ch < 5; d = twDay(d, -1), i++) { if (D[d]) continue;
+    const tan = (await KV.get(`tan:${d}`, "json")) || {}, R = (await KV.get(`res:${d}`, "json")) || ((await KV.get(`arc:${d}`, "json")) || {}).res || {};
+    if (Object.values(tan).some(f => (f.L || []).length) && !Object.keys(R).length) continue;   // 結果がまだ読めない日は、0円の日として残さない
+    const L = twRows(tan, R).filter(x => x.res === "的中" || x.res === "はずれ"); D[d] = [L.length, L.filter(x => x.res === "的中").length, L.reduce((a, x) => a + x.pay, 0)]; ch++; }
+  if (ch) await KV.put("tw:days", JSON.stringify(D)); return D;
+}
+async function twApi(request, env, cors) {
+  const KV = store(env), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
+  if (request.method !== "POST") return J({ error: "POST で" }, 400);
+  let B = {}; try { B = JSON.parse(await request.text()) || {}; } catch (e) { return J({ error: "形が違います" }, 400); }
+  const now = jst(), own = typeof B.key === "string" && B.key === KEY, act = String(B.act || "get"); let M = null, m = null;
+  if (!own) { const c = String(B.code || "").toUpperCase().replace(/[^0-9A-Z]/g, ""); M = (await KV.get("tw:mem", "json")) || {}; m = c && Object.prototype.hasOwnProperty.call(M, c) ? M[c] : null;
+    if (!m) return J({ error: "合言葉が違います", auth: 1 }, 401);
+    if (m.until < now.ymd) return J({ error: "利用期間が終わりました", auth: 1 }, 401);
+    const dev = String(B.dev || "").slice(0, 40); if (!/^[0-9a-f-]{16,40}$/.test(dev)) return J({ error: "端末の印がありません", auth: 1 }, 400);
+    if (!m.dev.includes(dev)) { if (m.dev.length >= TW_DEV) return J({ error: `この合言葉は${TW_DEV}台まで使えます。端末を替えたときは販売者に連絡してください`, auth: 1 }, 403); m.dev.push(dev); await KV.put("tw:mem", JSON.stringify(M)); }
+    B.code = c; }
+  if (act === "get") { const tan = (await KV.get(`tan:${now.ymd}`, "json")) || {}, R = (await KV.get(`res:${now.ymd}`, "json")) || {};
+    return J({ own, until: m ? m.until : null, ymd: now.ymd, now: now.hm, seen: Object.keys(tan).length, rows: twRows(tan, R, own), days: await twDays(KV, now.ymd) }); }
+  if (act === "vapid") return J({ pub: (await vapidKeys(KV)).pub });
+  if (act === "sub") { const s = B.sub; if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return J({ error: "宛先の形が違います" }, 400);
+    const L = ((await KV.get("tw:subs", "json")) || []).filter(x => x.endpoint !== s.endpoint), id = own ? "" : B.code, mine = L.filter(x => x.code === id).slice(-(TW_DEV - 1)), rest = L.filter(x => x.code !== id);
+    if (rest.length + mine.length >= TW_SUBS) return J({ error: "通知を受け取れる端末がいっぱいです" }, 400);
+    await KV.put("tw:subs", JSON.stringify([...rest, ...mine, { endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, code: id }])); return J({ ok: true }); }
+  if (act === "unsub" || act === "test") { const id = own ? "" : B.code, L = (await KV.get("tw:subs", "json")) || [], me = L.filter(x => x.code === id && x.endpoint === B.endpoint);
+    if (act === "unsub") { await KV.put("tw:subs", JSON.stringify(L.filter(x => !me.includes(x)))); return J({ ok: true }); }
+    if (!me.length) return J({ error: "この端末はまだ登録されていません" }, 400); const r = await sendPush(KV, "通知のテスト", "買い目が出たら、このように届きます", "tw-test", me); return J({ ok: r.sent > 0, sent: r.sent }); }
+  if (!own) return J({ error: "使えません" }, 403);
+  /* ここから本人だけ */
+  if (act === "odds") { const k = /^(\d{1,2})-(\d{1,2})$/.exec(B.k || ""); if (!k) return J({ error: "指定が違います" }, 400);
+    let od = null; try { od = parseTanOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/oddstf?rno=${+k[2]}&jcd=${k[1].padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index")); } catch (e) {} return J({ od, now: now.hm }); }
+  M = (await KV.get("tw:mem", "json")) || {};
+  if (act === "add") { const until = String(B.until || ""); if (!/^\d{8}$/.test(until) || until < now.ymd) return J({ error: "期限が違います" }, 400);
+    const A = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ", c = [...crypto.getRandomValues(new Uint8Array(12))].map(x => A[x & 31]).join(""); M[c] = { n: String(B.n || "").slice(0, 30), until, dev: [], at: now.ymd }; }
+  else if (act === "until") { if (!M[B.c] || !/^\d{8}$/.test(B.until || "")) return J({ error: "指定が違います" }, 400); M[B.c].until = B.until; }
+  else if (act === "devreset") { if (!M[B.c]) return J({ error: "指定が違います" }, 400); M[B.c].dev = []; }
+  else if (act === "del") { if (!M[B.c]) return J({ error: "指定が違います" }, 400); delete M[B.c]; await KV.put("tw:subs", JSON.stringify(((await KV.get("tw:subs", "json")) || []).filter(x => x.code !== B.c))); }
+  else if (act !== "list") return J({ error: "指定が違います" }, 400);
+  if (act !== "list") await KV.put("tw:mem", JSON.stringify(M));
+  return J({ ymd: now.ymd, mem: Object.entries(M).map(([c, x]) => ({ c, n: x.n, until: x.until, dev: x.dev.length })).sort((a, b) => (a.until < b.until ? 1 : -1)) });
+}
+async function twPush(KV, k, f, now) {
+  const all = (await KV.get("tw:subs", "json")) || []; if (!all.length) return;
+  const M = (await KV.get("tw:mem", "json")) || {}, ok = all.filter(s => !s.code || (M[s.code] && M[s.code].until >= now.ymd)), [v, r] = k.split("-"), dead = [];
+  for (const own of [true, false]) { const G2 = ok.filter(s => !s.code === own); if (!G2.length) continue;
+    const body = f.L.map(x => `${x[0]}号艇 単勝・${tanBe(x[2]).toFixed(1)}倍以上なら買い${own && x[4] ? `(いま${x[4].toFixed(1)}倍)` : ""}`).join(" / ");
+    const r2 = await sendPush(KV, `${VEN[+v]} ${r}R 締切${f.dl}`, body, `tan-${k}`, G2, `index.html?race=${k}`); dead.push(...(r2.dead || [])); }
+  if (dead.length) await KV.put("tw:subs", JSON.stringify(all.filter(s => !dead.includes(s.endpoint))));
 }
 async function simPick(env, cors, k, c) {
   const KV = store(env), now = jst(), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
