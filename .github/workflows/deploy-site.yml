@@ -17,7 +17,7 @@ jobs:
       - name: 置くファイルをまとめる(控え・リレーのプログラムは置かない)
         run: |
           mkdir _site
-          cp index.html kyotei-app.html kyotei-analysis-desk.html kyotei-live.html kyotei-stats.html kyotei-stats-mobile.html kyotei-1mark.html kyotei-frames.html kyotei-video-tracker.html _site/
+          cp index.html kyotei-app.html kyotei-analysis-desk.html kyotei-live.html kyotei-tate.html kyotei-stats.html kyotei-stats-mobile.html kyotei-1mark.html kyotei-frames.html kyotei-video-tracker.html _site/
           cp sw.js manifest.webmanifest icon-192.png icon-512.png robots.txt _site/
           cp -r assets tan _site/
           printf '<!doctype html><meta charset="utf-8"><title>見つかりません</title><p>ページが見つかりません。<a href="/kyotei-analysis-desk.html">デスクへ</a></p>' > _site/404.html
