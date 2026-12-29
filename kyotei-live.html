@@ -86,7 +86,26 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 #latest.f1 .ref .boat{width:20px;height:20px;font-size:13px}#latest.f1 .ref .cb{padding:2px 4px}#latest.f1 .ref{margin-top:6px;padding-top:4px}
 #latest.f2 .combos .cb{padding:2px 4px;gap:3px}#latest.f2 .combos .boat{width:20px;height:20px;font-size:13px}#latest.f2 .combos .o{font-size:12px}#latest.f2 .combos{gap:4px}#latest.f2 .paid small{display:none}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
+/* 2026-12-29: 縦の配信(OBSのブラウザソース 720×1280)。?tate=1 のときだけ。
+   スマホの全画面では、上はチャンネル名、下の約3割はチャットが重なるので、大事な目は上から真ん中に置き、成績をいちばん下にする */
+html.tate,html.tate body{width:720px;height:1280px}
+.tate header{height:62px;margin-top:88px;padding:0 20px;gap:12px;border-bottom:0;background:none}.tate header h1{font-size:25px}.tate header .date{font-size:17px}.tate header .clock{font-size:25px}
+.tate main{grid-template-columns:1fr 1fr;grid-template-rows:520px 268px 300px;gap:12px;padding:4px 16px;height:1130px}
+.tate main>div{display:contents!important}.tate main>*{height:auto}
+.tate #latest{grid-column:1/3;grid-row:1;height:520px}.tate #latest .race{font-size:40px}.tate #latest .race small{font-size:20px}.tate #latest .cd{font-size:25px}
+.tate #pin,.tate #next,.tate #side{height:268px;grid-row:2}.tate #pin,.tate #next{grid-column:1}.tate #side{grid-column:2}
+.tate #score{grid-column:1/3;grid-row:3;height:300px;padding:10px 16px}.tate #qrc,.tate footer,.tate #hits{display:none}
+.tate #m1 iframe{display:none}.tate #m1{bottom:auto;height:686px}.tate #m1 .cap{top:88px;height:88px;flex-wrap:wrap;gap:2px 12px;padding:8px 20px;font-size:28px}.tate #m1 .cap small{font-size:14px}
+.tate #m1 video{left:0!important;top:210px!important;width:720px!important;height:450px!important}
+.tate #latest .ref .boat{width:29px;height:29px;font-size:18px;border-radius:5px}.tate #latest .ref .cb{padding:3px 5px;gap:3px}.tate #latest .ref .o{font-size:14px}.tate #latest .ref .tag{font-size:15px!important}
+.tate #latest.f1 .ref .boat{width:27px;height:27px;font-size:17px}.tate #latest.f1 .ref .cb{padding:2px 4px}
+.tate #latest.f2 .ref .boat{width:24px;height:24px;font-size:15px}
+.tate #latest [data-prev]{display:none!important}
+.tate #side .boat{width:29px!important;height:29px!important;font-size:18px!important}.tate #next table{font-size:18px}.tate #next td{padding:6px 2px}.tate #pin{font-size:18px}
+.tate #score table{font-size:21px}.tate #score th{font-size:14px}.tate #score td{padding:2px 4px}
+.tate #flash{align-items:flex-start;padding-top:330px}.tate #flash .box{padding:26px 30px;max-width:660px}.tate #flash .big{font-size:58px}.tate #flash .sub{font-size:26px}
 </style>
+<script>if (new URLSearchParams(location.search).get("tate") === "1") document.documentElement.classList.add("tate");</script>
 </head>
 <body>
 <header>
@@ -116,6 +135,7 @@ const RELAY = "https://kyotei-proxy.gorisan5530007.workers.dev/?live=1";
 const Q = new URLSearchParams(location.search), YMD = Q.get("ymd"), RACE = Q.get("race");   // ?race=24-3 でそのレースを大きく出す(的中ポストの切り抜き用)   // ?ymd=20261214 で過去の日を表示(確認用)
 const FREE = ["基本", "万舟", "ガチ", "期待値"], PAIDC = ["★★", "★", "◎"];
 const REFC = [["h", "本線"], ["o", "抑え"], ["n", "狙い"]];   // 2026-12-19: 全レースの参考買い目
+const TATE = Q.get("tate") === "1";   // 縦の配信
 let D = null, seenHits = null, flashQ = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -204,6 +224,7 @@ function pinned() {
 }
 function renderPin() {   // 高さは320まで。入らないときは、結果が出たレースを古い順に外し、まだなら縮める(結果待ちのレースは必ず残す)
   const el = $("pin"); let L = pinned(); el.style.zoom = 1; drawPin(L);
+  if (TATE) { while (over(el) && L.some(p => p.win)) { L = L.filter(p => p !== L.find(q => q.win)); drawPin(L); } while (over(el) && L.length > 1) { L = L.slice(0, -1); drawPin(L); } return; }
   while (el.offsetHeight > 320 && L.some(p => p.win)) { L = L.filter(p => p !== L.find(q => q.win)); drawPin(L); }
   if (el.offsetHeight > 320) el.style.zoom = Math.max(0.5, Math.floor(320 / el.offsetHeight * 100) / 100);
 }
@@ -220,7 +241,8 @@ function drawPin(L) {
 function renderNext() {
   $("side").classList.toggle("short", $("pin").offsetHeight > 170);
   const sd = $("side"), free = 584 - ($("pin").offsetHeight ? $("pin").offsetHeight + 14 : 0) - 14 - 126; sd.style.zoom = 1; if (sd.offsetHeight > free) sd.style.zoom = Math.max(0.6, Math.floor(free / sd.offsetHeight * 100) / 100);
-  const box = 584, used = ["pin", "side"].reduce((a, i) => a + ($(i).offsetHeight ? $(i).offsetHeight + 14 : 0), 0), nRow = Math.max(2, Math.min(8, Math.floor((box - used - 60) / 33)));   // ほかの枠が出ている分だけ行を減らす
+  if (TATE) { sd.style.zoom = 1; sd.classList.add("short"); $("next").style.display = $("pin").offsetHeight ? "none" : ""; }
+  const box = TATE ? 268 : 584, used = TATE ? 0 : ["pin", "side"].reduce((a, i) => a + ($(i).offsetHeight ? $(i).offsetHeight + 14 : 0), 0), nRow = Math.max(2, Math.min(8, Math.floor((box - used - 60) / (TATE ? 40 : 33))));   // ほかの枠が出ている分だけ行を減らす
   const nm = YMD ? 0 : nowMin();
   const L = (D.races || []).filter(x => x.m > nm - 0.5).sort((a, b) => a.m - b.m).slice(0, nRow);
   if (!L.length) { $("nextT").innerHTML = `<tr><td style="color:var(--mut)">${(D.races || []).length ? "今日のレースはすべて終わりました。ご視聴ありがとうございました!" : "今日のレース一覧を待っています…"}</td></tr>`; return; }
@@ -243,7 +265,7 @@ function renderScore() {
   const MS = scMonth ? monthSum() : null, S = MS || D.sum || {}, rows = [], y0 = (D.ymd || "").slice(0, 6) + "01";
   $("scoreH").innerHTML = MS ? `<span class="dot" style="background:var(--gold)"></span><span style="color:var(--gold)">${+(D.ymd || "").slice(4, 6)}月の累計</span>(1点100円・今日まで)` : `<span class="dot"></span>今日の成績(1点100円)`;
   /* 2026-12-19: レース数・的中レース・的中率も。有料(★★・★・◎)は目は出さず成績だけ */
-  for (const k of [...PAIDC, ...FREE, ...REFC.map(x => x[1]), "期待1位", "シミュ12", "参考12"]) { const s = S[k]; if (!s || !s.n) continue;
+  for (const k of [...PAIDC, ...FREE, ...REFC.map(x => x[1]), "期待1位", "シミュ12", "参考12"]) { const s = S[k]; if (!s || !s.n || (TATE && ["基本", "ガチ", "期待値", "抑え", "狙い", "期待1位"].includes(k))) continue;
     const roi = s.inv ? Math.round(s.ret / s.inv * 100) : 0, pl = s.ret - s.inv, r = s.r || 0, rh = s.rh || 0;
     const from = MS && s.f && s.f > y0 ? `<small style="color:var(--mut);font-size:10px;font-weight:500"> ${+s.f.slice(6)}日〜</small>` : "";
     const name = (k === "シミュ12" ? `<span style="color:#7fb3ff">⚔シミュ12点</span>` : k === "参考12" ? `<span style="color:#7fb3ff">⚔参考12点</span>` : k === "期待1位" ? `<span style="color:#b79bf0">期待値1位</span>` : k === "万舟" ? "万舟狙い" : REFC.some(x => x[1] === k) ? `<span style="color:var(--mut);font-size:11px">参考</span>${k}` : PAIDC.includes(k) ? `<span style="color:var(--gold)">${k}</span>` : k) + from;
