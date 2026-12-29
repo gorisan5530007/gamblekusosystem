@@ -3,7 +3,7 @@
 ・配信パソコン(メモリ約4GB)が、ライブ画面の中で1マーク予想を計算するたびに固まったため。
 ・中継の公開データ(?live=1)を見て、予想が出たレース(締切前)を見つけたら、ライブ画面と同じ手順で1周を計算し、
   絵を1コマずつ写して webm の動画にして中継へ置く。ライブ画面はその動画を流すだけにする。
-・シミュの1点(1周の着順)も、ここから締切前に中継へ送る(?simpick。後出しは中継がはじく)。
+・シミュ12点のもと(1周の1〜5着の着順)も、ここから締切前に中継へ送る(?simpick。後出しは中継がはじく)。
 ・AIの単勝(デスクの「単勝(試し)」)も、ここで計算して締切前に中継へ送る(2026-12-28)。
 ・鍵(KEY)は中継から読み、ログには出さない。
 使い方: python cloud/m1_cloud.py [--once v-r] [--minutes 345]"""
@@ -61,10 +61,11 @@ REC_JS = r"""async (p) => {
   const S = W.eval("SIM"); try { W.simPause(); } catch (e) {}
   W.lapExtend(1);
   const c = (S.lapRes || []).slice(0, 3).map(x => x.b).join("-");
+  const c5 = (S.lapRes || []).slice(0, 5).map(x => x.b).join("-");   // 2026-12-29: シミュ12点(1着1・2位/2着1〜3位/3着1〜5位)
   const t1 = S.t1; S.t = Math.max(S.t0, -5);
   const frames = []; let guard = 0;
   while (guard++ < 600) { W.simDraw(); frames.push(cv.toDataURL("image/jpeg", 0.88)); if (S.t >= t1) break; S.t = Math.min(t1, S.t + 0.18); }
-  return { c, frames, w: cv.width, h: cv.height, sec: (Date.now() - t0) / 1000 };
+  return { c, c5, frames, w: cv.width, h: cv.height, sec: (Date.now() - t0) / 1000 };
 }"""
 
 
@@ -228,11 +229,11 @@ def main():
                 if not once and tomin(p["dl"]) - nm > 4 and not saved(vr): nxt[vr] = time.time() + 30; continue   # まだ材料がない
                 try:
                     rec = record(page, p)
-                    pick = simpick(vr, rec["c"]) if re.fullmatch(r"\d-\d-\d", rec["c"] or "") and not once else "-"
+                    pick = simpick(vr, rec["c5"]) if re.fullmatch(r"\d(-\d){4}", rec.get("c5") or "") and not once else "-"
                     out = os.path.join(tempfile.gettempdir(), f"m1_{vr}.webm"); size = encode(rec, out)
                     up = upload(key, vr, out, rec["c"]) if key else "(送らない)"
                     done.add(vr)
-                    print(now().strftime("%H:%M:%S"), f"{p['ven']}{p['r']}R 締切{p['dl']} 着順{rec['c']} 計算{rec['sec']:.0f}秒 コマ{len(rec['frames'])} {size//1024}KB 中継:{up[:60]} 1点:{pick[:60]}", flush=True)
+                    print(now().strftime("%H:%M:%S"), f"{p['ven']}{p['r']}R 締切{p['dl']} 着順{rec.get('c5')} 計算{rec['sec']:.0f}秒 コマ{len(rec['frames'])} {size//1024}KB 中継:{up[:60]} 12点:{pick[:60]}", flush=True)
                 except Exception as e:
                     fails[vr] = fails.get(vr, 0) + 1
                     nxt[vr] = time.time() + 40   # 2026-12-27: すぐやり直しても同じ理由で断られるので、少しおく
