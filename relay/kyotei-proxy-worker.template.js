@@ -90,7 +90,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-28d";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-29a";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -748,7 +748,7 @@ async function tick(env) {
         const cats = []; if (t.k === "★★" || t.k === "★" || t.k === "万舟" || t.k === "◎" || t.k === "ガチ" || t.k === "期待値") cats.push(t.k); if (t.b) cats.push("基本");
         const od_ = t => `${t.o.toFixed(1)}倍` + (t.lo && t.k !== "万舟" ? `→締切 約${t.lo >= 10 ? t.lo.toFixed(0) : t.lo.toFixed(1)}倍` : "");
         for (const cat of cats) { const id = cat === "★★" ? t.c : `${cat}:${t.c}`; if (sent.includes(id)) continue; sent.push(id);
-          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${od_(t)}・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${od_(t)}・乖離${t.wr.toFixed(2)}倍${MT[t.c] ? `・上位${MT[t.c]}` : ""})` : cat === "◎" ? `◎ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "期待値" ? `期待値 ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` : `${cat} ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` }); }
+          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${od_(t)}・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${od_(t)}・乖離${t.wr.toFixed(2)}倍${MT[t.c] ? `・上位${MT[t.c]}` : ""})` : cat === "◎" ? `◎ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "期待値" ? `期待値 ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` : `${cat} ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)}${/頭一周3-4位/.test(t.ng || "") ? "・一周3-4位" : ""})` }); }   // 2026-12-29: ★★・★の試しの印(デスクの lapGood と同じ)
         if (t.b) { const ex = t.c.split("-").slice(0, 2).join("-"), id = `2連単:${ex}`;   // 2026-12-20: 基本の買い目の1着-2着を2連単で(同じレースで同じ目は1回だけ)
           if (!sent.includes(id)) { sent.push(id); ni.push({ cat: "2連単", line: `2連単 ${ex}(基本 ${t.c} の1着-2着)`, ex }); } }
       }
