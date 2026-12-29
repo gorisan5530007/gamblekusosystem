@@ -102,7 +102,7 @@ table.t th{font-size:11px;font-weight:400;color:var(--faint);padding:4px 1px}tab
 .nf .h{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:14px}.nf .h b{font-size:15px}.nf .h .s{margin-left:auto;font-size:13px;color:var(--sub);white-space:nowrap}
 .nf .h .s.hit{color:var(--pos);font-weight:700}.nf .h .s.pre{color:var(--gold)}
 .nf .l{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px 12px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}.nf .l span.miss{opacity:.5}.nf .l span.ok{color:var(--pos);font-weight:700}
-.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 -12px 12px;padding:0 12px}.chips button{flex:none;min-height:38px;padding:0 13px;border-radius:19px;border:1px solid var(--line);font-size:13px;color:var(--sub)}.chips button[aria-pressed=true]{border-color:var(--wake);color:var(--text);background:var(--panel2);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.chips button{flex:none;min-height:40px;padding:0 12px;border-radius:19px;border:1px solid var(--line);font-size:13px;color:var(--sub)}.chips button[aria-pressed=true]{border-color:var(--wake);color:var(--text);background:var(--panel2);font-weight:700}
 .sw{display:flex;align-items:center;gap:12px;width:100%;text-align:left;min-height:52px}.sw span{flex:1}.sw small{display:block;color:var(--sub);font-size:12px}
 .sw i{width:50px;height:30px;border-radius:15px;background:#33475a;position:relative;flex:none}.sw i::after{content:"";position:absolute;width:26px;height:26px;border-radius:50%;background:#fff;top:2px;left:2px;transition:left .15s}.sw[aria-checked=true] i{background:var(--pos)}.sw[aria-checked=true] i::after{left:22px}
 .row2{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:50px;border-top:1px solid var(--line);text-align:left}.row2::after{content:"›";color:var(--faint);font-size:22px}
@@ -213,7 +213,7 @@ function snap(k){ const A=W.__lastAuto||{}, ck=A.choku==="ok", ori=X("origData")
 const NAV=[["races","レース","i-race"],["push","通知","i-bell"],["res","成績","i-chart"],["set","設定","i-set"]];
 $("nav").innerHTML=NAV.map(([p,t,i])=>`<button data-go="${p==="races"?"":p}" data-p="${p}"><svg><use href="#${i}"/></svg>${t}</button>`).join("");
 function head(t,s,b){ $("ttl").textContent=t; $("sub").innerHTML=s||""; $("back").hidden=!b; }
-let VMODE=ls.get("kyoteiAppList","v"), OH=1, OM="n", NC=ls.get("kyoteiAppNc","top");
+let VMODE=ls.get("kyoteiAppList","v"), OH=1, OM="n", NCS=["★★","★","◎","基本","期待値","ガチ","単勝","万舟"], NC=(v=>new Set(Array.isArray(v)?v.filter(c=>NCS.includes(c)):v==="all"?[]:NCS.includes(v)?[v]:["★★","★","◎"]))(ls.get("kyoteiAppNc","top"));   /* 2026-12-29a: 通知の区分は複数選べる。空=全部 */
 function empty(b,p,btn){ return `<div class="empty"><b>${b}</b>${p||""}${btn||""}</div>`; }
 const KEYMSG=()=>empty("最初に中継の鍵を入れてください","今のデスクで使っているものと同じです。同じ端末・同じホーム画面のアイコンから開けば引き継がれます。",`<button class="btn p" data-go="set/proxy">鍵を入れる</button>`);
 function draw(){ const pg=P.p, nv=pg==="venue"||pg==="race"?"races":pg; document.querySelectorAll("#nav button").forEach(b=>b.dataset.p===nv?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
@@ -278,19 +278,19 @@ function dKekka(v,r,x){ const o=info(v,r), cs=[...ORD,"本線","抑え","狙い"
   V(`<div class="cd" style="text-align:center"><h2>3連単の結果</h2>${o.win?`<div style="transform:scale(1.5);margin:14px 0">${tk(o.win)}</div>`:`<p style="color:var(--sub);padding:8px 0">${x&&x.m>=now()?`まだ締切前です(${left(x.m)})`:"結果待ち、または記録がありません"}</p>`}<a class="btn" target="_blank" rel="noopener" href="https://www.boatrace.jp/owsp/sp/race/raceresult?rno=${String(r).padStart(2,"0")}&jcd=${jcd}&hd=${ymd()}">公式の結果を開く</a></div>`
    +(cs.length?`<div class="cd"><h2>このレースで出た目</h2>${cs.map(L).join("")}<p class="n">締切10分前ごろの判定で出た目です。小さい数字は判定したときのオッズ(倍)。</p></div>`:"")); }
 function dPush(){ head("通知",RNOW?`${RNOW} 時点・今日出た目`:"今日出た目"); if(ERR==="key") return V(KEYMSG());
-  const C=[["top","★★・★・◎"],["all","全部"],["基本","基本"],["期待値","期待値"],["ガチ","ガチ"],["単勝","単勝(AI)"],["万舟","万舟狙い"]], ok=c=>NC==="all"?!REFC.has(c):NC==="top"?["★★","★","◎"].includes(c):c===NC, G=new Map();
+  const ok=c=>NC.size?NC.has(c):!REFC.has(c), G=new Map();
   ROWS.filter(x=>ok(x.cat)).forEach(x=>{ const k=`${x.v}|${x.r}|${x.cat}`; (G.get(k)||G.set(k,[]).get(k)).push(x); });
-  const MR=NC==="万舟"||NC==="all"?W&&W.manRank?W.manRank(ROWS):null:null, A=[...G.values()].sort((a,b)=>mins(b[0].dl)-mins(a[0].dl)||ORD.indexOf(a[0].cat)-ORD.indexOf(b[0].cat)), nm=now();
-  V(`<div class="chips" role="group" aria-label="区分">${C.map(([a,b])=>`<button data-act="nc" data-v="${a}" aria-pressed="${NC===a}">${b}</button>`).join("")}</div>`+(A.length?`<div class="rl">${A.slice(0,60).map(L=>{ const x=L[0], h=L.find(y=>y.res==="的中"), w=L.some(y=>y.res!=="的中"&&y.res!=="はずれ"), pre=w&&mins(x.dl)>nm;
+  const MR=ok("万舟")&&W&&W.manRank?W.manRank(ROWS):null, A=[...G.values()].sort((a,b)=>mins(b[0].dl)-mins(a[0].dl)||ORD.indexOf(a[0].cat)-ORD.indexOf(b[0].cat)), nm=now();
+  V(`<div class="chips" role="group" aria-label="区分"><button data-act="nc" data-v="" aria-pressed="${!NC.size}">全部</button>${NCS.map(a=>`<button data-act="nc" data-v="${a}" aria-pressed="${NC.has(a)}">${CN[a]||a}</button>`).join("")}</div>`+(A.length?`<div class="rl">${A.slice(0,150).map(L=>{ const x=L[0], h=L.find(y=>y.res==="的中"), w=L.some(y=>y.res!=="的中"&&y.res!=="はずれ"), pre=w&&mins(x.dl)>nm;
     return `<button class="nf" data-go="r/${+x.v}-${+x.r}/${pre?"yoso":"kekka"}"><span class="h"><span class="tag${["★★","★","◎"].includes(x.cat)?" g":""}">${CN[x.cat]||x.cat}</span><b>${esc(VEN[+x.v])} ${+x.r}R</b><span class="s ${h?"hit":pre?"pre":""}">${h?`的中 ${(+h.pay).toLocaleString()}円`:pre?`${left(mins(x.dl))}`:w?"結果待ち":"はずれ"}</span></span><span class="l">${L.slice().sort((a,b)=>a.c<b.c?-1:1).map(y=>`<span class="${y.res==="的中"?"ok":y.res==="はずれ"?"miss":""}">${MR&&MR.get(y)?`上位${MR.get(y)} `:""}${tk(y.c)} ${y.o?(+y.o).toFixed(1)+"倍":""}</span>`).join("")}</span></button>`; }).join("")}</div>`:empty("まだありません","判定は締切の10分ほど前に出ます。"))); }
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-29${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-29a${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
-  if(a==="mode"){ VMODE=v; ls.set("kyoteiAppList",v); draw(); } else if(a==="om"){ OM=v; draw(); } else if(a==="oh"){ OH=+v; draw(); } else if(a==="nc"){ NC=v; ls.set("kyoteiAppNc",v); draw(); }
+  if(a==="mode"){ VMODE=v; ls.set("kyoteiAppList",v); draw(); } else if(a==="om"){ OM=v; draw(); } else if(a==="oh"){ OH=+v; draw(); } else if(a==="nc"){ const x=(document.querySelector(".chips")||{}).scrollLeft||0; if(!v) NC.clear(); else { NC.has(v)?NC.delete(v):NC.add(v); if(NC.size===NCS.length) NC.clear(); } ls.set("kyoteiAppNc",[...NC]); draw(); const c=document.querySelector(".chips"); if(c) c.scrollLeft=x; }
   else if(a==="retry"){ if(!W) reDesk().catch(()=>{}); if(P.p==="race"){ LERR=""; openRace(P.v,P.r,true); } else { ERR=""; draw(); load(true).catch(x=>{ ERR=x.message; draw(); }); } }
   else if(a==="appmode"){ try{ const on=localStorage.getItem("kyoteiAppMode")==="1"; on?localStorage.removeItem("kyoteiAppMode"):localStorage.setItem("kyoteiAppMode","1"); }catch(x){} draw(); }
   else if(a==="old") location.href="kyotei-analysis-desk.html?desk=1"; });
