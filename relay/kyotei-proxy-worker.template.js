@@ -90,7 +90,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-29c";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-29d";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -656,7 +656,7 @@ function joinResults(st, R) {
   for (const k in (st.tan || {})) { const f = st.tan[k], [v, r] = k.split("-").map(Number), x = R[k];
     for (const t of f.L || []) { const c = String(t[0]); let res = "待ち", pay = 0, win = null;
       if (x && x.ver === 2) { if (!x.tan) res = "結果なし"; else { const h = x.tan.find(z => z[0] === c); win = x.tan.map(z => z[0]).join("・"); if (h) { res = "的中"; pay = h[1]; } else res = "はずれ"; } } else if (x && x.none) res = "結果なし";
-      rows.push({ cat: "単勝", v, r, ven: VEN[v], dl: f.dl, c, o: null, ev: null, wr: t[1], at: f.at, res, pay, win });
+      rows.push({ cat: "単勝", v, r, ven: VEN[v], dl: f.dl, c, o: t[4] || null, ev: t[4] ? +(t[2] * 0.965 * t[4]).toFixed(2) : null, be: tanBe(t[2]), wr: t[1], at: f.at, res, pay, win });
       const S = sum["単勝"] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
       if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; } } }
   /* 2026-12-29: 一周で2号艇が0.5秒以上リード → 2号艇の単勝(試しの記録) */
@@ -834,6 +834,13 @@ async function tanSave(KV, now, k, dl) {
   const Q = (await KV.get(`tsq:${now.ymd}`, "json")) || {}; if (Q[k]) return;
   Q[k] = { dl, mb: Math.round(dl - now.min) }; await KV.put(`tsq:${now.ymd}`, JSON.stringify(Q), { expirationTtl: 86400 });
 }
+/* 2026-12-29: 単勝の実際のオッズ(公式の「単勝・複勝」)と分岐オッズ。分岐 = 1÷(AIの1着率×0.965)を0.1倍単位で切り上げ(デスクの tanBe と同じ) */
+const tanBe = p => p > 0 ? Math.max(1, Math.ceil(10 / (p * 0.965) - 1e-9) / 10) : null;
+function parseTanOdds(s) {
+  const a = s.indexOf("単勝オッズ</th>"), b = s.indexOf("複勝オッズ</th>", a + 1); if (a < 0 || b < 0) return null; const o = {};
+  for (const m of s.slice(a, b).matchAll(/is-boatColor([1-6])"[^>]*>\s*[1-6]\s*<\/td>[\s\S]*?class="oddsPoint[^"]*"[^>]*>\s*([^<]*?)\s*</g)) { const x = parseFloat(m[2]); if (x > 0) o[m[1]] = x; }
+  return Object.keys(o).length >= 4 ? o : null;
+}
 async function tanApi(request, KV, q, J) {
   const now = jst(), T = (await KV.get(`tan:${now.ymd}`, "json")) || {}, Q = (await KV.get(`tsq:${now.ymd}`, "json")) || {};
   if (q.has("tanq")) return J({ ymd: now.ymd, list: Object.entries(Q).filter(([k, x]) => !T[k] && x.dl - now.min > 1).sort((a, b) => a[1].dl - b[1].dl).map(([k, x]) => ({ k, ven: VEN[+k.split("-")[0]], ...x })) });
@@ -843,10 +850,12 @@ async function tanApi(request, KV, q, J) {
   if (T[k]) return J({ ok: true, already: true }); if (now.min >= Q[k].dl) return J({ error: "締切を過ぎています" }, 400);
   const B = await request.json(), L = (Array.isArray(B.L) ? B.L : []).map(x => x.map(Number)).filter(x => x.length === 4 && x[0] >= 1 && x[0] <= 6 && x.every(v => v === v)).slice(0, 6);   // [号艇, 割安度, AIの1着率, オッズの見込み]
   const dlS = `${String(Math.floor(Q[k].dl / 60)).padStart(2, "0")}:${String(Q[k].dl % 60).padStart(2, "0")}`;
+  if (L.length) try { const [v, r] = k.split("-"), od = await Promise.race([getText(`https://www.boatrace.jp/owpc/pc/race/oddstf?rno=${r}&jcd=${v.padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index").then(parseTanOdds), new Promise(z => setTimeout(() => z(null), 6000))]);
+    if (od) for (const x of L) x[4] = od[x[0]] || null; } catch (e) {}   // x[4] = 判定したときの実際の単勝オッズ
   T[k] = { L, at: now.hm, dl: dlS, mb: Q[k].mb }; await KV.put(`tan:${now.ymd}`, JSON.stringify(T), { expirationTtl: 60 * 86400 });   // 先に残してから通知する(二重に送らないため)
   let sent = null;
-  if (L.length) { const items = L.map(x => ({ cat: "単勝", line: `単勝 ${x[0]}号艇(割安度${x[1].toFixed(2)}・AI ${(x[2] * 100).toFixed(0)}%/オッズ ${(x[3] * 100).toFixed(0)}%)` }));
-    const [v, r] = k.split("-"); sent = await sendPushRace(KV, `${VEN[+v]} ${r}R(締切${dlS})`, items, " ※試し中。大きく買うとオッズが下がります", `tan-${k}`, `kyotei-analysis-desk.html?race=${k}`); }
+  if (L.length) { const items = L.map(x => ({ cat: "単勝", line: `単勝 ${x[0]}号艇 ${x[4] ? `${x[4].toFixed(1)}倍 ${x[4] >= tanBe(x[2]) ? "◯" : "✕"}` : ""}分岐${tanBe(x[2]).toFixed(1)}倍(AI ${(x[2] * 100).toFixed(0)}%)` }));
+    const [v, r] = k.split("-"); sent = await sendPushRace(KV, `${VEN[+v]} ${r}R(締切${dlS})`, items, " ※試し中。分岐オッズ以上なら買い(◯)。締切までに大きく動くので直前に確認を", `tan-${k}`, `kyotei-analysis-desk.html?race=${k}`); }
   return J({ ok: true, n: L.length, sent });
 }
 async function simPick(env, cors, k, c) {

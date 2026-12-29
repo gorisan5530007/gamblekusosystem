@@ -1190,7 +1190,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-29c</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-29d</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -2894,21 +2894,31 @@ function tanshoMaterial(){
   const M=window.TANSHO_M, w=M&&M.wr[v+"-"+val("widx")], RC=[v,num(val("wspd")),num(val("wave")),w==null?NaN:w,(t?/安定板使用/.test(t):val("stab")==="1")?1:0,g(/気温[\s:]*([\d.]+)/),g(/水温[\s:]*([\d.]+)/),dm,rn];
   return {X,RC,Op,mb,tag:mb<0?null:mb>=8?"T11":"T5",final:mb<0};
 }
-function tanshoHtml(o,m){
+/* 2026-12-29d: 単勝の分岐オッズ(これ以上つけば長い目で損をしない境目)= 1÷(AIの1着率×0.965)。0.965 は、過去のAI単勝 12,648点で AI 27.1% に対し実際 26.2% だった分。中継の tanBe と同じ。
+   実際の単勝オッズは公式の「単勝・複勝」のページから(中継経由)。判定には使わない */
+const tanBe=p=>p>0?Math.max(1,Math.ceil(10/(p*0.965)-1e-9)/10):null;
+function parseTanOdds(html){ const s=String(html||""), a=s.indexOf("単勝オッズ</th>"), b=s.indexOf("複勝オッズ</th>",a+1); if(a<0||b<0) return null; const o=[];
+  for(const m of s.slice(a,b).matchAll(/is-boatColor([1-6])"[^>]*>\s*[1-6]\s*<\/td>[\s\S]*?class="oddsPoint[^"]*"[^>]*>\s*([^<]*?)\s*</g)) o[+m[1]-1]=parseFloat(m[2])||null; return o.filter(x=>x>0).length>=4?[0,1,2,3,4,5].map(i=>o[i]||null):null; }
+let tanOddsC={u:"",at:0,od:null};
+async function tanOddsGet(){ if(typeof SCAN_MODE!=="undefined"&&SCAN_MODE) return null; const v=VENCODE[(document.getElementById("comboVenue")||{}).value], r=+(document.getElementById("comboRno")||{}).value, d=((document.getElementById("comboDate2")||{}).value||"").replace(/-/g,""); if(!v||!r||!d||!pcBase()) return null;
+  const u=`https://www.boatrace.jp/owpc/pc/race/oddstf?rno=${r}&jcd=${String(v).padStart(2,"0")}&hd=${d}`; if(tanOddsC.u===u&&Date.now()-tanOddsC.at<30000) return tanOddsC.od;
+  let od=null; try{ const x=await proxyGet(u); od=parseTanOdds(typeof x==="string"?x:x&&x.html||x&&x.text||""); }catch(e){} tanOddsC={u,at:Date.now(),od}; return od; }
+function tanshoHtml(o,m,od){
   const ch=i=>`<span class="chip" style="width:22px;height:22px;font-size:12px;background:${BC[i]};color:${BT[i]}">${i+1}</span>`, pc=x=>(x*100).toFixed(0)+"%";
   const L=[0,1,2,3,4,5].map(i=>({i,ai:o.ai[i],mk:o.mk[i],r:o.ai[i]/o.mk[i]})), P=L.filter(x=>x.r>=TANSHO.W&&x.mk>=TANSHO.P), just=!m.final&&((m.mb>=9&&m.mb<=14)||(m.mb>=3&&m.mb<=7));
   const when=m.final?"締切後のオッズで計算":just?`締切${m.mb}分前のオッズで判定`:`締切${m.mb}分前のオッズ。判定は締切9〜14分前か3〜7分前にもう一度取得して見てください`;
   return `<div class="pk ${P.length?"pk-aa":"pk-empty"}" style="margin:10px 0"><div class="pk-h"><b>単勝(試し)</b><span class="pk-n">${P.length?`${P.length}点・${P.length*100}円`:"なし"}</span></div><div class="pk-cond">${when}</div>`
-    +P.map(x=>`<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 0">${ch(x.i)}<b style="font-size:18px;white-space:nowrap">${x.i+1}号艇</b><b style="white-space:nowrap">割安度${x.r.toFixed(2)}</b><span style="color:var(--faint);font-size:12px;white-space:nowrap">AI ${pc(x.ai)} / オッズの見込み ${pc(x.mk)}</span></div>`).join("")
-    +`<details class="why"><summary>6艇の数字と条件</summary><div>${L.map(x=>`${ch(x.i)} AI ${pc(x.ai)} / オッズ ${pc(x.mk)}・割安度${x.r.toFixed(2)}${x.r>=TANSHO.W&&x.mk<TANSHO.P?"(見込み10%未満なので対象外)":""}`).join("<br>")}<br>条件: 割安度${TANSHO.W}以上・オッズの見込み${TANSHO.P*100}%以上。検証: 締切11分前 836点・118.0%(90%の幅 103〜134)、その後の12/14〜12/26 175点・115.9%(81〜154)。まだ点数が少なく、確かめている途中です。単勝は売上が少ないので、大きく買うとオッズが下がります。note・X・配信には出していません。</div></details></div>`;
+    +P.map(x=>`<div style="display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;padding:6px 0">${ch(x.i)}<b style="font-size:18px;white-space:nowrap">${x.i+1}号艇</b><b style="white-space:nowrap">割安度${x.r.toFixed(2)}</b><span style="color:var(--faint);font-size:12px;white-space:nowrap">AI ${pc(x.ai)} / オッズの見込み ${pc(x.mk)}</span>${tanLine(x.ai,od&&od[x.i],m.final)}</div>`).join("")
+    +`<details class="why"><summary>6艇の数字と条件</summary><div>${L.map(x=>`${ch(x.i)} AI ${pc(x.ai)} / オッズ ${pc(x.mk)}・割安度${x.r.toFixed(2)}・<b>分岐${tanBe(x.ai).toFixed(1)}倍</b>${od&&od[x.i]?`(今の単勝${od[x.i].toFixed(1)}倍)`:""}${x.r>=TANSHO.W&&x.mk<TANSHO.P?"(見込み10%未満なので対象外)":""}`).join("<br>")}<br>条件: 割安度${TANSHO.W}以上・オッズの見込み${TANSHO.P*100}%以上。検証: 締切11分前 836点・118.0%(90%の幅 103〜134)、その後の12/14〜12/26 175点・115.9%(81〜154)。まだ点数が少なく、確かめている途中です。分岐オッズは、これ以上つけば長い目で損をしない境目です(AIの1着率から計算)。単勝は売上が少ないので、大きく買うとオッズが下がります。note・X・配信には出していません。</div></details></div>`;
 }
+function tanLine(p,o,fin){ const b=tanBe(p), ok=o>=b; return `<div style="width:100%;font-size:15px;line-height:1.7"><b>分岐オッズ ${b.toFixed(1)}倍</b> <span style="color:var(--faint);font-size:12px">これ以上なら買い</span>${o?`<br>${fin?"確定の":"今の"}単勝オッズ <b>${o.toFixed(1)}倍</b>・期待値${(p*0.965*o).toFixed(2)} <b style="color:var(${ok?"--pos":"--neg"})">${ok?"◯ 分岐以上":"✕ 分岐に届かない"}</b>${fin?"":`<br><span style="color:var(--faint);font-size:12px">単勝は売上が少なく、締切までに大きく動きます。直前にもう一度見てください。</span>`}`:""}</div>`; }
 let tanshoSeq=0;
 async function tanshoRender(){
   const el=document.getElementById("tanshoBox"); if(!el) return; const me=++tanshoSeq, note=s=>{ if(me===tanshoSeq) el.innerHTML=`<div class="pk pk-empty" style="margin:10px 0"><b>単勝(試し)</b> <span class="pk-none">${s}</span></div>`; };
   try{ let m=tanshoMaterial(); if(typeof m==="string"){ note(m); return; }
     if(!window.TANSHO_M){ note("計算の準備中…"); await tanshoLoad(); m=tanshoMaterial(); if(typeof m==="string"){ note(m); return; } }
     const o=tanshoCalc(window.TANSHO_M,m.X,m.RC,m.Op,Math.max(m.mb,0),m.tag); if(me!==tanshoSeq) return; if(!o.ai.every(x=>x>=0&&x<=1)){ note("計算できませんでした"); return; }
-    window.__tansho={...o,m}; el.innerHTML=tanshoHtml(o,m); }
+    window.__tansho={...o,m}; el.innerHTML=tanshoHtml(o,m); const od=await tanOddsGet(); if(od&&me===tanshoSeq){ window.__tansho.od=od; el.innerHTML=tanshoHtml(o,m,od); } }
   catch(e){ console.warn(e); note("計算できませんでした("+e.message+")"); }
 }
 function partsBoxHtml(E){
@@ -4550,7 +4560,11 @@ function resRender(){
   const lapTr=(tr,c)=>{ const X={n:0,hit:0,inv:0,ret:0}, D=new Set(), H=new Set(), W=new Set();
     (RES.rows||[]).forEach(x=>{ if(x.cat!==c||!lapGood(x)) return; const k=x.dl+"|"+x.v+"|"+x.r; if(x.res==="的中"||x.res==="はずれ"){ X.n++; X.inv+=100; D.add(k); if(x.res==="的中"){ X.hit++; X.ret+=+x.pay||0; H.add(k); } } else W.add(k); });
     X.r=D.size; X.rh=H.size; X.rw=[...W].filter(k=>!D.has(k)).length; return X.r||X.rw?tr("└一周3-4位",X,"mansub"):""; };
-  document.getElementById("resSum").innerHTML=S.length?`<table class="rsum"><tr><th>区分</th><th>レース</th><th>的中</th><th>的中率</th><th>点</th><th>収支(円)</th><th>回収率</th></tr>${S.map(([c,X])=>tr(esc(cn(c)),X)+(c==="万舟"?manTr(tr):c==="★★"||c==="★"?lapTr(tr,c):"")).join("")}${S0.length>1?tr("合計(参考を除く)",tot,"tot"):""}</table><div class="hint" style="margin-top:2px">レース・的中・的中率はレース単位(結果が出たレースのうち当たったレース)。点・収支・回収率は1点100円。合計のレース数は区分ごとの合計(同じレースが2区分なら2)</div>${RES.leadAll&&RES.leadAll.n&&on["2リード"]?`<div class="hint" style="margin-top:4px">⏱2号艇リードの通算(${esc(RES.leadAll.from)}〜): ${RES.leadAll.n}点・的中${RES.leadAll.hit}・収支${yen(RES.leadAll.ret-RES.leadAll.n*100)}円・回収率${pct(RES.leadAll.ret,RES.leadAll.n*100)}</div>`:""}${on["シミュ12"]?battleHtml(RES.battle):""}`:`<div class="hint">まだ通知した目はありません</div>`;
+  /* 2026-12-29d: 単勝を、判定したときの実際のオッズが分岐オッズ以上だったかで分ける(記録は12/30から) */
+  const tanTr=tr=>[["└分岐以上",true],["└分岐に届かず",false]].map(([nm,w])=>{ const X={n:0,hit:0,inv:0,ret:0}, D=new Set(), H=new Set(), P=new Set();
+    (RES.rows||[]).forEach(x=>{ if(x.cat!=="単勝"||!x.be||!x.o||(x.o>=x.be)!==w) return; const k=x.dl+"|"+x.v+"|"+x.r; if(x.res==="的中"||x.res==="はずれ"){ X.n++; X.inv+=100; D.add(k); if(x.res==="的中"){ X.hit++; X.ret+=+x.pay||0; H.add(k); } } else P.add(k); });
+    X.r=D.size; X.rh=H.size; X.rw=[...P].filter(k=>!D.has(k)).length; return X.r||X.rw?tr(nm,X,"mansub"):""; }).join("");
+  document.getElementById("resSum").innerHTML=S.length?`<table class="rsum"><tr><th>区分</th><th>レース</th><th>的中</th><th>的中率</th><th>点</th><th>収支(円)</th><th>回収率</th></tr>${S.map(([c,X])=>tr(esc(cn(c)),X)+(c==="万舟"?manTr(tr):c==="★★"||c==="★"?lapTr(tr,c):c==="単勝"?tanTr(tr):"")).join("")}${S0.length>1?tr("合計(参考を除く)",tot,"tot"):""}</table><div class="hint" style="margin-top:2px">レース・的中・的中率はレース単位(結果が出たレースのうち当たったレース)。点・収支・回収率は1点100円。合計のレース数は区分ごとの合計(同じレースが2区分なら2)</div>${RES.leadAll&&RES.leadAll.n&&on["2リード"]?`<div class="hint" style="margin-top:4px">⏱2号艇リードの通算(${esc(RES.leadAll.from)}〜): ${RES.leadAll.n}点・的中${RES.leadAll.hit}・収支${yen(RES.leadAll.ret-RES.leadAll.n*100)}円・回収率${pct(RES.leadAll.ret,RES.leadAll.n*100)}</div>`:""}${on["シミュ12"]?battleHtml(RES.battle):""}`:`<div class="hint">まだ通知した目はありません</div>`;
   /* 2026-12-12: 実際に買った分(「買った」を押したレース・区分の目を1点100円で) */
   { const BB=resBought(), Gb=new Map(); (RES.rows||[]).forEach(x=>{ const k=x.dl+"|"+x.v+"|"+x.r+"|"+x.cat; if(BB[k]){ (Gb.get(k)||Gb.set(k,[]).get(k)).push(x); } });
     let n=0,hit=0,inv=0,ret=0,wait=0; Gb.forEach(L=>L.forEach(x=>{ if(x.res==="的中"||x.res==="はずれ"){ n++; inv+=100; if(x.res==="的中"){ hit++; ret+=(+x.pay||0); } } else wait++; }));
@@ -4576,7 +4590,7 @@ function resRender(){
   const shown=rows.slice(0,resShow);
   document.getElementById("resTbl").innerHTML=shown.map(g=>{
     const t=String(g.ty||"").split("|"), mk=[]; if(t[0]==="差され型") mk.push("1差"); else if(t[0]==="捲られ型") mk.push("1捲"); if(t[1]==="差し上手") mk.push("2差◯"); else if(t[1]==="差し下手") mk.push("2差✕");
-    const cb=g.L.slice().sort((a,b)=>String(a.c)<String(b.c)?-1:String(a.c)>String(b.c)?1:0).map(x=>`<span class="cb${x.res==="的中"?" h":x.res==="はずれ"?" x":""}"${x.ng?` title="外し:${esc(x.ng)}"`:""}>${MR.get(x)?`<b class="mr">上位${MR.get(x)}</b>`:""}${lapGood(x)?`<b class="mr">一周3-4位</b>`:""}${esc(x.c)}<small>${x.o?(+x.o).toFixed(1):""}</small>${x.ng&&!lapGood(x)?`<sup>外</sup>`:""}</span>`).join("");
+    const cb=g.L.slice().sort((a,b)=>String(a.c)<String(b.c)?-1:String(a.c)>String(b.c)?1:0).map(x=>`<span class="cb${x.res==="的中"?" h":x.res==="はずれ"?" x":""}"${x.ng?` title="外し:${esc(x.ng)}"`:""}>${MR.get(x)?`<b class="mr">上位${MR.get(x)}</b>`:""}${lapGood(x)?`<b class="mr">一周3-4位</b>`:""}${esc(x.c)}<small>${x.o?(+x.o).toFixed(1):""}${x.be?`${x.o?" / ":""}分岐${(+x.be).toFixed(1)}`:""}</small>${x.ng&&!lapGood(x)?`<sup>外</sup>`:""}</span>`).join("");
     const r=g.st==="hit"?`<b class="pos">的中<br>${g.pay.toLocaleString()}円</b>`:g.st==="pre"?`<span style="color:#F2C14E">締切前</span>`:g.st==="wait"?`<span style="color:var(--faint)">結果待ち</span>`:`<span style="color:var(--faint)">${esc(g.win)}</span>`;
     return `<tr${g.st==="hit"?' class="hit"':""}><td class="t">${esc(g.dl)}<small><a href="#" style="color:inherit" onclick="pickTimeline(${+g.v},${+g.r});return false">${esc(g.ven)}${+g.r}R</a></small><span class="kc">${esc(cn(g.cat))}</span><button type="button" class="buy${resBought()[g.dl+"|"+g.v+"|"+g.r+"|"+g.cat]?" on":""}" onclick="resBuy('${esc(g.dl+"|"+g.v+"|"+g.r+"|"+g.cat)}',this)">${resBought()[g.dl+"|"+g.v+"|"+g.r+"|"+g.cat]?"買った✓":"買った?"}</button>${mk.length?`<small>${mk.join(" ")}</small>`:""}</td><td class="c">${cb}</td><td class="r">${r}</td></tr>`; }).join("")||(nAll?`<tr><td class="hint">該当なし</td></tr>`:"");
   const mb=document.getElementById("resMoreBtn"), rest=rows.length-shown.length;
