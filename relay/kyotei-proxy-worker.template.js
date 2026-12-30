@@ -91,7 +91,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-30b";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-30c";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -387,6 +387,7 @@ async function vapidJwt(v, aud) {
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(head + "." + body));
   return head + "." + body + "." + b64u(sig);
 }
+const catN = c => c === "ガチ" ? "ガチガチ" : c;   // 2026-12-30: 表示だけ「ガチガチ」(記録と通知の設定の名前は「ガチ」のまま)
 const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ", "期待値", "単勝", "2連単"];   // 2026-12-28: 単勝(AI)。選んだ端末だけ。2026-12-20: 2連単(基本の買い目の1着-2着)。選んだ端末だけ
 const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : ["★★", "★", "◎", "基本", "ガチ", "期待値"]);   // 選んでいない端末は万舟狙い以外を受け取る(万舟狙いは1日100レース前後出るため、選んだ端末だけ)
 /* items: [{cat, line}]。端末ごとに選んだ区分の行だけにして送る(1つもなければ送らない)。title は区分の一番上で決める */
@@ -401,7 +402,7 @@ async function sendPushRace(KV, head, items, foot, tag, url) {
     // 同じ選び方の端末はまとめて送る
     const byWant = {}; for (const s of grp) (byWant[wantOf(s).join(",")] ||= []).push(s);
     for (const w in byWant) { const ws = w.split(","), lines = items.filter(t => ws.includes(t.cat)).map(t => t.line);
-      const r = await sendPush(KV, `${cat} ${head}`, lines.join(" / ") + foot, tag, byWant[w], url); n += r.n; sent += r.sent; errs.push(...(r.errs || [])); }
+      const r = await sendPush(KV, `${catN(cat)} ${head}`, lines.join(" / ") + foot, tag, byWant[w], url); n += r.n; sent += r.sent; errs.push(...(r.errs || [])); }
   }
   return { n, sent, errs };
 }
@@ -560,7 +561,7 @@ async function runOne(M, x, ymd, w20, dayBad) {
         t.ng = f.join("/"); } }
     let pn = ""; try { pn = partsNote(boats, odds); } catch (e) {}
     const s2 = res.filter(t => t.k === "★★"), s1 = res.filter(t => t.k === "★").length, nb = res.filter(t => t.b).length, nm2 = res.filter(t => t.k === "万舟").length, nh = res.filter(t => t.k === "◎").length, ng2 = res.filter(t => t.k === "ガチ").length, ne2 = res.filter(t => t.k === "期待値").length;
-    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチ${ng2}点・期待値${ne2}点${badS})` + (pn ? ` ⚠️${pn}` : ""), res, rf, pn];
+    return ["done", `${nm}: ★★${s2.length}点` + (s2.length ? " " + s2.map(t => `${t.c}(${t.o.toFixed(1)}倍)`).join(" / ") : "") + `(★${s1}点・基本${nb}点・万舟${nm2}点・◎${nh}点・ガチガチ${ng2}点・期待値${ne2}点${badS})` + (pn ? ` ⚠️${pn}` : ""), res, rf, pn];
   } catch (e) { return ["retry", `${nm}: エラー ${String(e.message || e).slice(0, 80)}`, null]; }
 }
 
@@ -797,7 +798,7 @@ async function tick(env) {
         const cats = []; if (t.k === "★★" || t.k === "★" || t.k === "万舟" || t.k === "◎" || t.k === "ガチ" || t.k === "期待値") cats.push(t.k); if (t.b) cats.push("基本");
         const od_ = t => `${t.o.toFixed(1)}倍` + (t.lo && t.k !== "万舟" ? `→締切 約${t.lo >= 10 ? t.lo.toFixed(0) : t.lo.toFixed(1)}倍` : "");
         for (const cat of cats) { const id = cat === "★★" ? t.c : `${cat}:${t.c}`; if (sent.includes(id)) continue; sent.push(id);
-          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${od_(t)}・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${od_(t)}・乖離${t.wr.toFixed(2)}倍${MT[t.c] ? `・上位${MT[t.c]}` : ""})` : cat === "◎" ? `◎ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "期待値" ? `期待値 ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` : `${cat} ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)}${/頭一周3-4位/.test(t.ng || "") ? "・一周3-4位" : ""})` }); }   // 2026-12-29: ★★・★の試しの印(デスクの lapGood と同じ)
+          items.push({ cat, line: cat === "基本" ? `基本 ${t.c}(${od_(t)}・割安度${t.wr.toFixed(2)})` : cat === "万舟" ? `万舟狙い ${t.c}(${od_(t)}・乖離${t.wr.toFixed(2)}倍${MT[t.c] ? `・上位${MT[t.c]}` : ""})` : cat === "◎" ? `◎ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "ガチ" ? `ガチガチ ${t.c}(${od_(t)}・確率${(t.pr * 100).toFixed(0)}%)` : cat === "期待値" ? `期待値 ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)})` : `${cat} ${t.c}(${od_(t)}・期待値${t.ev.toFixed(2)}${/頭一周3-4位/.test(t.ng || "") ? "・一周3-4位" : ""})` }); }   // 2026-12-29: ★★・★の試しの印(デスクの lapGood と同じ)
         if (t.b) { const ex = t.c.split("-").slice(0, 2).join("-"), id = `2連単:${ex}`;   // 2026-12-20: 基本の買い目の1着-2着を2連単で(同じレースで同じ目は1回だけ)
           if (!sent.includes(id)) { sent.push(id); ni.push({ cat: "2連単", line: `2連単 ${ex}(基本 ${t.c} の1着-2着)`, ex }); } }
       }
@@ -809,7 +810,7 @@ async function tick(env) {
   if (changed) await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 先に「済み」を残してから通知する(二重に送らないため)
   if (notes.length) {
     for (const [t, items, k, pn] of notes) { const pr = await sendPushRace(KV, t, items, (pn ? ` ⚠️${pn}` : "") + " ※買う前にオッズを確かめてください", k, `kyotei-analysis-desk.html?race=${k.split("-").slice(0, 2).join("-")}`);
-      const cs = CATS.filter(c => items.some(x => x.cat === c)).join("・");
+      const cs = CATS.filter(c => items.some(x => x.cat === c)).map(catN).join("・");
       st.log.push(`${jst().hm} 通知 ${cs} ${t}: ${pr.n ? `${pr.sent}/${pr.n}件に送信${(pr.errs || []).length ? "(失敗 " + pr.errs.join(",") + ")" : ""}` : "受け取る宛先なし"}`); }
     st.log = st.log.slice(-200); await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 送れたかを記録
   }
