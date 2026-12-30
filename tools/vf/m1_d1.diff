@@ -1,0 +1,29 @@
+1289c1289
+<   const B=o.plan&&o.plan.p?o.plan.p:{}, mk=r=>({...TP[r],role:r,lane:TP[r].lane,...(r==="soto"?{c:12.5+3.5*Math.max(0,o.lat-2),re:24+3.5*Math.max(0,o.lat-2),rm:17,rx:25+3.5*Math.max(0,o.lat-2)}:{}),...(r==="lead"?{lane:AG.leadLane}:{}),...(r==="leadFlow"&&SIM.agFlow?(SIM.agFlowZ?{rx:window.__AGZRX??AGF.zrx,exitBoost:window.__AGZEB??AGF.zeb,alatX:6.5,lane:-40}:{rx:AGF.rx,exitBoost:window.__AGEB??AGF.eb,alatX:AGF.ax,lane:-36}):{}),...(r==="mzashi"&&o.lat>=3?{c:TP.mzashi.c+1.5*(o.lat-2),vt:{...TP.mzashi.vt,c:TP.mzashi.vt.c+1.5*(o.lat-2)}}:{}),...(r==="sashi3"&&o.lat>=4?{c:TP.sashi3.c+1.0*(o.lat-3),vt:{...TP.sashi3.vt,c:2.0+1.0*(o.lat-3)}}:{})});   /* 2026-11-19: 外のコースほど、内の艇が回った所の少し外で向きを変える(全艇がブイ際の同じ所に集まらないように) */   /* 逃げる艇は、回ったあと内寄りを走って2マークに向かう */   /* 外を回る艇は、内で溜めて向きを変える艇(ブイの約9m奥)のさらに外を回る */
+---
+>   const B=o.plan&&o.plan.p?o.plan.p:{}, mk=r=>({...TP[r],role:r,lane:TP[r].lane,...(r==="soto"?(AG.soC&&!window.__MCW?{c:AG.soC[Math.min(5,o.lat)]*(AG.soJ?1+AG.soJ*((agPref(o).dec-0.85)/0.175-1):1),re:AG.soRe,rm:AG.soRm,rx:AG.soRx,alat:AG.soA,exitBoost:AG.soX||1}:{c:12.5+3.5*Math.max(0,o.lat-2),re:24+3.5*Math.max(0,o.lat-2),rm:17,rx:25+3.5*Math.max(0,o.lat-2)}):{}),...(r==="lead"?{lane:AG.leadLane}:{}),...(r==="leadFlow"&&SIM.agFlow?(SIM.agFlowZ?{rx:window.__AGZRX??AGF.zrx,exitBoost:window.__AGZEB??AGF.zeb,alatX:6.5,lane:-40}:{rx:AGF.rx,exitBoost:window.__AGEB??AGF.eb,alatX:AGF.ax,lane:-36}):{}),...(r==="mzashi"&&o.lat>=3?{c:TP.mzashi.c+1.5*(o.lat-2),vt:{...TP.mzashi.vt,c:TP.mzashi.vt.c+1.5*(o.lat-2)}}:{}),...(r==="sashi3"&&o.lat>=4?{c:TP.sashi3.c+1.0*(o.lat-3),vt:{...TP.sashi3.vt,c:2.0+1.0*(o.lat-3)}}:{})});   /* 2026-11-19: 外のコースほど、内の艇が回った所の少し外で向きを変える(全艇がブイ際の同じ所に集まらないように) */   /* 逃げる艇は、回ったあと内寄りを走って2マークに向かう */   /* 外を回る艇は、内で溜めて向きを変える艇(ブイの約9m奥)のさらに外を回る */
+1304c1304
+<   const VV=[{dx:4,rp:7.5},{dx:9,rp:6.5},{dx:14,rp:5.5},{dx:19,rp:5}];
+---
+>   const VV=(!window.__MCW&&AG.VV)||[{dx:4,rp:7.5},{dx:9,rp:6.5},{dx:14,rp:5.5},{dx:19,rp:5}];
+1313c1313,1314
+<   cs.forEach(p=>{ if(p.role!=="soto") return; let lo=p.c, hi=p.c+40;
+---
+>   if(AG.soC&&!window.__MCW) cs.forEach(p=>{ if(p.role!=="soto") return; let lo=p.re, hi=90; if(turnCurve(p)[0].y>=y0) return; for(let k=0;k<20;k++){ const m=(lo+hi)/2; if(turnCurve({...p,re:m})[0].y<y0) lo=m; else hi=m; } p.re=hi; });   /* 2026-12-30: 外を握る艇は、入口をゆるく大きく取り、ブイの横は動画で測った距離を回る */
+>   else cs.forEach(p=>{ if(p.role!=="soto") return; let lo=p.c, hi=p.c+40;
+1341c1342
+<     if(L.role==="soto") c+=AG.soto[Math.min(5,a.o.lat)];   /* 2026-11-19: 外を回る重さはコースで変える。2コースが全艇の外を回るのはまれ、5・6コースは外を回って展開を待つことも多い */
+---
+>     if(L.role==="soto") c+=(!window.__MCW&&AG.sotoV||AG.soto)[Math.min(5,a.o.lat)]; if(!window.__MCW&&AG.saV&&a.o!==lead&&a.o!==att){ const z=Math.min(5,a.o.lat); if(L.role==="tsuke") c+=AG.tsV[z]; else if(/^sashi/.test(L.role)) c+=AG.saV[z]; else if(L.role==="mzashi") c+=AG.mzV[z]; }   /* 2026-11-19: 外を回る重さはコースで変える。2コースが全艇の外を回るのはまれ、5・6コースは外を回って展開を待つことも多い */
+1357c1358
+<       for(let k=1;k<=40;k++){ const t1=t0p+k*0.1, t2=Pb.tt+k*0.1, m1=agAtTT(L,t1), m2=agAtTT(b.L,t2), d=Math.hypot(m1.x-m2.x,m1.y-m2.y); if(d>=3) continue;
+---
+>       for(let k=1;k<=40;k++){ const t1=t0p+k*0.1, t2=Pb.tt+k*0.1, m1=agAtTT(L,t1), m2=agAtTT(b.L,t2), d=Math.hypot(m1.x-m2.x,m1.y-m2.y); if(d>=(AG.crS&&!window.__MCW&&(L.role==="soto"||b.L.role==="soto")?AG.crS:3)) continue;
+1366c1367
+<     if(!window.__MCW&&a.o!==lead&&!(a.o===att&&/^makuri/.test(L.role))){
+---
+>     if(!window.__MCW&&a.o!==lead&&!(a.o===att&&/^makuri/.test(L.role))&&!(AG.soC&&L.role==="soto")){
+1378c1379
+<   for(let r=0;r<2;r++) A.slice().sort((a,b)=>a.o.lat-b.o.lat).forEach(a=>{ let best=a.L,bc=cost(a,a.L,now0); a.lines.forEach(L=>{ const c=cost(a,L,now0); if(c<bc-1e-6){ bc=c; best=L; } }); if(best!==a.L) setLine(a,best); });
+---
+>   for(let r=0;r<(!window.__MCW&&AG.nR||2);r++) A.slice().sort((a,b)=>a.o.lat-b.o.lat).forEach(a=>{ let best=a.L,bc=cost(a,a.L,now0); a.lines.forEach(L=>{ const c=cost(a,L,now0); if(c<bc-1e-6){ bc=c; best=L; } }); if(best!==a.L) setLine(a,best); });
