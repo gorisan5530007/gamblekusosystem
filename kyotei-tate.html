@@ -82,6 +82,15 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 @keyframes pop{from{transform:scale(.6);opacity:0}}
 #flash .big{font-size:72px;font-weight:900}
 #flash .sub{font-size:30px;font-weight:900;margin-top:6px}
+/* 2026-12-31: 登録・高評価・コメントのお願い(90秒ごとに約18秒、順番に上の帯に出す。的中の速報にも出す) */
+#sub{position:absolute;left:546px;top:12px;height:40px;display:flex;align-items:center;gap:10px;padding:0 18px 0 12px;border-radius:20px;background:#e02020;color:#fff;font-size:19px;font-weight:900;white-space:nowrap;opacity:0;animation:subin 90s linear infinite;z-index:3}
+#sub i{display:inline-block;width:0;height:0;border-left:15px solid #fff;border-top:9px solid transparent;border-bottom:9px solid transparent}
+@keyframes subin{0%,8%{opacity:0;transform:translateY(-14px)}8.8%,28%{opacity:1;transform:none}28.8%,100%{opacity:0;transform:translateY(-14px)}}
+#flash .reg{display:inline-flex;align-items:center;gap:10px;margin-top:18px;padding:8px 24px;border-radius:30px;background:#e02020;color:#fff;font-size:28px;font-weight:900}
+#flash .reg i{display:inline-block;width:0;height:0;border-left:20px solid #fff;border-top:12px solid transparent;border-bottom:12px solid transparent}
+.tate #flash .reg{font-size:25px;padding:8px 18px}
+#flash .cm{margin-top:12px;font-size:24px;font-weight:900}
+.tate #sub{left:14px;top:99px;min-width:486px}
 #side.short .note,#side.short .ev~.ev{display:none!important}
 /* 2026-12-27: はみ出し対策。中身が多いときに、段階的に詰める */
 #latest.f1 .cb{padding:3px 6px}#latest.f1 .boat{width:24px;height:24px;font-size:15px}#latest.f1 .race{font-size:28px}#latest.f1 .combos{gap:5px}#latest.f1 .cat{margin:5px 0 3px}#latest.f1 .cd{margin:0 0 5px}#latest.f1 .paid{margin-top:7px;padding:6px 12px;font-size:17px}
@@ -116,6 +125,7 @@ html.tate{background:#070c17;min-height:100%}html.tate,html.tate body{width:720p
   <h1>ボートレース <b>AI予想</b> ライブ</h1>
   <span class="date" id="date"></span>
   <span class="clock mono" id="clock">--:--:--</span>
+<div id="sub"><i></i><span id="subT">チャンネル登録お願いします｜毎日8:15から配信</span></div>
 </header>
 <main>
   <section class="card" id="latest"><div class="ttl"><span class="dot"></span>いちばん新しい予想(締切10分前ごろに判定)</div><div id="latestBody" class="none">読み込み中…</div></section>
@@ -132,7 +142,7 @@ html.tate{background:#070c17;min-height:100%}html.tate,html.tate body{width:720p
 </main>
 <footer><div id="ticker"></div></footer>
 <div id="m1"><div class="cap"><span style="color:var(--acc)">1マーク展開予想</span><span id="m1T"></span><small>展示の数字からの動きの予想です(結果を約束するものではありません)</small></div></div>
-<div id="flash"><div class="box"><div class="big" id="flBig"></div><div class="sub" id="flSub"></div></div></div>
+<div id="flash"><div class="box"><div class="big" id="flBig"></div><div class="sub" id="flSub"></div><div class="reg"><i></i>チャンネル登録と高評価お願いします！</div><div class="cm">取れた人はコメントで教えてください</div></div></div>
 <script>
 const RELAY = "https://kyotei-proxy.gorisan5530007.workers.dev/?live=1";
 const Q = new URLSearchParams(location.search), YMD = Q.get("ymd"), RACE = Q.get("race");   // ?race=24-3 でそのレースを大きく出す(的中ポストの切り抜き用)   // ?ymd=20261214 で過去の日を表示(確認用)
@@ -286,6 +296,7 @@ function renderTicker() {
     const f = FREE.map(cat => { const L = p.free.filter(t => t.cat === cat); return L.length ? `${cat === "万舟" ? "万舟狙い" : cat === "ガチ" ? "ガチガチ" : cat} ${L.map(t => t.c).join(" / ")}` : ""; }).filter(Boolean).join("　");
     const rf = p.ref && p.ref.h.length ? `参考 本線 ${p.ref.h.map(t => t.c).join(" / ")}` : "";
     return `<span>【${esc(p.ven)}${p.r}R 締切${p.dl}】${esc([f, rf].filter(Boolean).join("　") || "見送り")}${p.paid.length ? `　<b style="color:var(--gold)">${p.paid.join("・")}あり→note</b>` : ""}${p.win ? `　結果 ${p.win}` : ""}</span>`; });
+  items.push(`<span><b style="color:#ff6b6b">▶ チャンネル登録・高評価・コメントお願いします</b>　毎日8:15から最終レースまで、全レースの予想を配信しています</span>`);
   items.push(`<span style="color:var(--mut)">AIの予想です。オッズは判定した時点の数字で、締切までに変わります。舟券は自己責任でお願いします。</span>`);
   const html = items.join("");
   if ($("ticker").dataset.h !== html) { $("ticker").dataset.h = html; $("ticker").innerHTML = html; }
@@ -451,6 +462,8 @@ async function m1Show(p) {
 }
 
 try { const q = qrcode(0, "M"); q.addData("https://note.com/gamblekusoyarou"); q.make(); $("qr").innerHTML = q.createImgTag(3, 0); } catch (e) {}
+/* 2026-12-31: 上の帯のお願いを、消えている間に次の文へ替える */
+{ const T = ["チャンネル登録お願いします｜毎日8:15から配信", "予想が参考になったら高評価お願いします", "あなたの本命は？コメントで教えてください"]; let i = 0; $("sub").addEventListener("animationiteration", () => { i = (i + 1) % T.length; $("subT").textContent = T[i]; }); }
 tickClock(); setInterval(tickClock, 1000);
 load(); setInterval(load, 30000);
 /* 2026-12-19: ページを直したとき、OBSを起動し直さなくても反映されるよう、30分ごとに読み直す(速報を出している間は待つ) */
