@@ -91,7 +91,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-30a";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-30b";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -287,6 +287,16 @@ function landRatio(c, wr, odds, p1, w20, mb, tm, top, ov, st, triC, z, exr, est)
   return Math.exp(landEval([Math.log(o), Math.log(wr), lg(P(a)), lg(P(b)), lg(P(d)), fl(a), fl(b), fl(d), mb, lg(top), tm, a - 1, Math.log(ov), st ? cl(lg(triC) - lg(qp), 2) : 0, rx(a), rx(b), lg(qp) - lg(hv),
     z(a, 0) ?? 0, z(b, 0) ?? 0, z(d, 0) ?? 0, exr(a), exr(b), est(a), est(b), z(a, 1) ?? 0]));
 }
+/* 2026-12-30: ガチ(直前入りのガチガチ)を絞る。風4m以下・波4cm以下・買い目の3艇が3艇とも一周1〜3位 のレースだけ。
+   検証 2025-03〜2026-12 の10,657点→3,083点: 回収率 86.0%→93.1%(前半94/後半92)。締切前のオッズでも 79→96%(11分前)・90→103%(5分前)。100%は超えない。
+   風・波が読めないときは止めない(検証と同じ扱い)。前の条件で出た目(印 g なし)は、変えた日の成績に数えない(gOlds) */
+function waterOf(html) { const g = (k, u) => { const m = new RegExp(`${k}</span>\\s*<span[^>]*>\\s*([\\d.]+)\\s*${u}`).exec(html || ""); return m ? +m[1] : null; }; return { wind: g("風速", "m"), wave: g("波高", "cm") }; }
+function gachiOk(c, ori, w) {
+  if (w && ((w.wind !== null && w.wind >= 5) || (w.wave !== null && w.wave >= 5))) return false;
+  const L = [1, 2, 3, 4, 5, 6].map(l => ori[l] ? +ori[l][0] : NaN); if (!L.every(v => v > 0)) return false;
+  return c.split("-").every(l => L.filter(v => v < L[l - 1]).length < 3);
+}
+const gOlds = L => { const now = (L || []).some(p => p[17] === "g"); return p => now && p[9] === "ガチ" && p[17] !== "g"; };   // 同じ日に前と今の条件が混ざるときだけ、前の分を外す(前の日は、その日の条件のまま数える)
 /* ── 判定(kyotei_star_live.judge)。M=その日の係数、x=そのレースの下ごしらえデータ ── */
 function judge(M, x, odds, boats, ori) {
   const feats = M.feats, VSD = M.VSD[String(x.v)];
@@ -326,7 +336,8 @@ function judge(M, x, odds, boats, ori) {
     for (const c of Object.keys(q).sort((a, b) => q[b] - q[a])) { if (cum >= 0.25) break; const pr = q[c] / Q, o = odds[c]; if (pr * o >= 0.85) { H.push({ c, o, ev: pr * o, pr, wr: pr / (inv[c] / TI), b: false, hp: hp[c[0]] || 0, k: "◎" }); cov += pr; } cum += pr; }
     if (H.length && cov >= 0.227) for (const t of H.sort((a, b) => a.o - b.o)) hit.push({ ...t, rr: cov }); }
   /* 2026-12-13: ガチ(直前入りのガチガチ)。補正後の確率が1位の3連単が15%以上なら、その1点
-     (検証 2025/4〜8・オリ展そろう22場: 2,298レース・的中20.3%・回収率88.1%(確定オッズ)。利益の出る買い方ではない) */
+     (検証 2025/4〜8・オリ展そろう22場: 2,298レース・的中20.3%・回収率88.1%(確定オッズ)。利益の出る買い方ではない)
+     2026-12-30: このあと runOne で、水面と一周の条件(gachiOk)で絞る */
   const gachi = []; { let bc = null, bq = 0; for (const c in q) if (q[c] > bq) { bq = q[c]; bc = c; }
     if (bc && bq / Q >= 0.15) { const pr = bq / Q, o = odds[bc]; gachi.push({ c: bc, o, ev: pr * o, pr, rr: pr, wr: pr / (inv[bc] / TI), b: false, hp: hp[bc[0]] || 0, k: "ガチ" }); } }
   /* 2026-12-15: 期待値(補正後の確率×オッズが1.0以上・50倍以下の目を全部)。割安度は問わない
@@ -525,7 +536,7 @@ async function runOne(M, x, ymd, w20, dayBad) {
     if (Object.values(ori).filter(t => t[0] !== null).length < 6) return ["retry", `${nm}: オリ展がまだ出ていない`, null];
     try { G.lead = x.e.length === 6 ? lapGap(ori) : 0; } catch (e) {}
     const ref = "https://www.boatrace.jp/owpc/pc/race/index";
-    const boats = parseBefore(await getText(`https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref));
+    const beforeH = await getText(`https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref), boats = parseBefore(beforeH);
     const oddsH = await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref), odds = parseOdds(oddsH); G.raw.odds = oddsH;
     if (!odds) return ["retry", `${nm}: オッズを取れなかった`, null];
     /* 2026-12-20: 異常オッズの目(このレースで見つけた目と、今日ほかの2レース以上で見つかった目)は、★★・★・◎など全部の判定から外す。
@@ -536,6 +547,7 @@ async function runOne(M, x, ymd, w20, dayBad) {
     let [res, why] = judge(M, x, oddsJ, boats, ori);
     if (res === null) return ["retry", `${nm}: ${why}`, null, refPick(marketP(odds), odds, "市場", bad)];
     const rf = refPick(G.jq || marketP(oddsJ), odds, "AI", bad);
+    { const wt = waterOf(beforeH); res = res.filter(t => t.k !== "ガチ" || gachiOk(t.c, ori, wt)); for (const t of res) if (t.k === "ガチ") t.g2 = 1; }
     /* 2026-12-06: 万舟狙いは、20分前→いまで1着艇にお金が入った(1着の見込みが1.03倍以上)目を外す(検証: 入った目83%・それ以外 約135%) */
     if (w20) { const wn = winShare(odds); res = res.filter(t => !(t.k === "万舟" && w20[t.c[0]] && (wn[t.c[0]] || 0) / w20[t.c[0]] >= 1.03)); }
     /* 2026-12-09b: 外れやすい条件(検証_外れる要素を探す)。買い目は変えず、印として残す */
@@ -619,7 +631,7 @@ function simBattle(REF, SIM, R) {
 }
 /* 通知した目(★★・★・基本)と結果を合わせる。同じ目は最初に判定したときのオッズで1回だけ数える */
 function joinResults(st, R) {
-  const seen = new Set(), rows = [], sum = {}, byType = {}, sumNg = {};
+  const seen = new Set(), rows = [], sum = {}, byType = {}, sumNg = {}, gOld = gOlds(st.picks);
   for (const p of st.picks || []) {
     const [hm, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p, cats = [], ty = p[13] || "", ng = p[14] === undefined ? null : p[14];
     if (k === "★★" || k === "★" || k === "万舟" || k === "◎" || k === "ガチ" || k === "期待値") cats.push(k); if (b || k === "基本") cats.push("基本");
@@ -627,7 +639,8 @@ function joinResults(st, R) {
       const id = `${v}-${r}-${c}-${cat}`; if (seen.has(id)) continue; seen.add(id);
       const x = R[`${v}-${r}`]; let res = "待ち", pay = 0;
       if (x) { if (x.c === c) { res = "的中"; pay = x.pay; } else if (x.c2 === c) { res = "的中"; pay = x.pay2; } else if (!x.c) res = "結果なし"; else res = "はずれ"; }
-      rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c, o, ev, at: hm, res, pay, win: x && x.c ? x.c : null, ty, ng });
+      rows.push({ cat, v, r, ven: VEN[v], dl: dlS, c, o, ev, at: hm, res, pay, win: x && x.c ? x.c : null, ty, ng, ...(gOld(p) ? { old: 1 } : {}) });
+      if (gOld(p)) continue;
       /* 2026-12-09b: 外し版(外し条件に当たらない目だけ)の成績。条件を記録し始める前の目は数えない */
       if (ng === "") { const X = sumNg[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (res !== "待ち" && res !== "結果なし") { X.n++; X.inv += 100; X.ret += pay; if (res === "的中") X.hit++; } }
       const S = sum[cat] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
@@ -776,7 +789,7 @@ async function tick(env) {
       /* 2026-12-09: 1号艇の1コース型・2号艇の2コース型(枠なり前提。パソコンが digest の e.ty で送る) */
       const ty = (() => { const e1 = x.e.find(b => b.lane === 1), e2 = x.e.find(b => b.lane === 2); return `${((e1 && e1.ty) || [])[0] || ""}|${((e2 && e2.ty) || [])[1] || ""}`; })();
       const tl = ty.split("|").map((t, i) => t && t !== "ふつう" ? `${i + 1}コース${t}` : "").filter(Boolean).join("・");
-      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4), ty, t.ng || "", +(t.wr || 0).toFixed(3), t.lo || 0]);   // 2026-12-13: 末尾に割安度(パソコンが中継の目で記事を作るため)
+      if (res) for (const t of res) st.picks.push([now.hm, v, r, dlS, t.c, t.o, +t.ev.toFixed(3), +t.pr.toFixed(4), +t.rr.toFixed(3), t.k, sg + 1, t.b ? 1 : 0, +(t.hp || 0).toFixed(4), ty, t.ng || "", +(t.wr || 0).toFixed(3), t.lo || 0, ...(t.g2 ? ["g"] : [])]);   // 2026-12-13: 末尾に割安度(パソコンが中継の目で記事を作るため)
       /* 2026-12-01: ★★・★・基本の買い目を区分ごとに。同じ目でも区分ごとに1回だけ送る(★の目が基本にも入るときは両方に出る) */
       const MT = manTop(res);   // 2026-12-28: 万舟狙いの上位3点(乖離の大きい順)。通知では上位を先に並べる(記録の並びは変えない)
       const sent = st.sent[k] || [], items = [], ni = [];   // ni: 2連単(基本の後ろに並べる)
@@ -934,17 +947,17 @@ async function simPick(env, cors, k, c) {
 
 /* 1日分の目と成績をまとめる(ライブ画面と、今月の累計で同じ数え方にする) */
 function liveDay(now, races, st, R, SIM) {
-  const G = {};
+  const G = {}, gOld = gOlds(st.picks);
   for (const p of st.picks || []) { const [at, v, r, dlS, c, o, ev, pr, rr, k, sg, b] = p, key = `${v}-${r}`;
     const g = G[key] ||= { v, r, ven: VEN[v], dl: dlS, at, paid: {}, paidC: new Set(), free: [] };
     if (PAID.has(k)) { g.paid[k] = true; g.paidC.add(c); }
-    if (k === "万舟" || k === "ガチ" || k === "期待値") g.free.push({ cat: k, c, o });
+    if (k === "万舟" || k === "ガチ" || k === "期待値") g.free.push({ cat: k, c, o, ...(gOld(p) ? { old: 1 } : {}) });
     if (b || k === "基本") g.free.push({ cat: "基本", c, o }); }
   const sum = {}, out = [], PC = Object.fromEntries(Object.entries(G).map(([k, g]) => [k, g.paidC]));
   for (const g of Object.values(G)) {
     const x = R[`${g.v}-${g.r}`], seen = new Set(); g.free = g.free.filter(t => !g.paidC.has(t.c) && !seen.has(t.cat + t.c) && seen.add(t.cat + t.c));
     const isHit = c => x && x.c && (x.c === c || x.c2 === c), payOf = c => !x ? 0 : x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0;
-    for (const t of g.free) { t.hit = x && x.c ? !!isHit(t.c) : null; t.pay = t.hit ? payOf(t.c) : 0;
+    for (const t of g.free) { t.hit = x && x.c ? !!isHit(t.c) : null; t.pay = t.hit ? payOf(t.c) : 0; if (t.old) continue;
       const S = sum[t.cat] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (t.hit !== null) { S.n++; S.inv += 100; S.ret += t.pay; if (t.hit) S.hit++; } }
     const paidHit = x && x.c ? [...g.paidC].some(isHit) : null;
     for (const k in g.paid) { const S = sum[k] ||= { n: 0, hit: 0, inv: 0, ret: 0, races: 0 }; S.races = (S.races || 0) + 1; }
@@ -973,7 +986,7 @@ function liveDay(now, races, st, R, SIM) {
   /* 2026-12-19: 区分ごとのレース数(結果が出たもの)と、1点でも当たったレース数 */
   const RS = {}, addR = (cat, k, hit) => { const o = RS[cat] ||= { d: new Set(), h: new Set() }; o.d.add(k); if (hit) o.h.add(k); };
   for (const o of out) { const k = `${o.v}-${o.r}`; if (!o.win) continue;
-    for (const t of o.free || []) addR(t.cat, k, t.hit);
+    for (const t of o.free || []) if (!t.old) addR(t.cat, k, t.hit);
     for (const c of o.paid || []) addR(c, k, (o.hitCats || []).includes(c));
     if (o.ref) for (const [key, lab] of [["h", "本線"], ["o", "抑え"], ["n", "狙い"]]) for (const t of o.ref[key] || []) addR(lab, k, t.hit);
     if (o.ref && o.ref.e && o.ref.e.length) addR("期待1位", k, o.ref.e[0].hit);
@@ -987,6 +1000,7 @@ const MON0 = { "202612": { through: "20261219", sum: {"◎": {"n": 54, "hit": 6,
 async function monthRoll(KV, now) {
   if (G.monOk === now.ymd || now.min < 20) return;
   const ym = now.ymd.slice(0, 6), b = MON0[ym], M = (await KV.get(`mon:${ym}`, "json")) || { ym, days: {}, sum: b ? JSON.parse(JSON.stringify(b.sum)) : {} };
+  if (!M.g2) { delete M.sum["ガチ"]; M.g2 = 1; }   // 2026-12-30: ガチの条件を変えたので、累計は変えた日から数え直す(前の分は arc に残っている)
   for (let d = 1; d < +now.ymd.slice(6); d++) { const y = ym + String(d).padStart(2, "0"); if (y in M.days || (b && y <= b.through)) continue;
     const a = await KV.get(`arc:${y}`, "json"); M.days[y] = a ? 1 : 0;   // 0 = 記録がない日
     if (a) { const { sum } = liveDay({ ymd: y, hm: "23:59", min: 1439 }, [], { picks: a.picks || [], ref: a.ref || {} }, a.res || {}, (await KV.get(`sim:${y}`, "json")) || {});
@@ -1004,7 +1018,7 @@ async function livePublic(env, cors, ymdQ) {
   const { out, sum } = liveDay(now, races, st, R, (await KV.get(`sim:${now.ymd}`, "json")) || {});
   try { const N = (await KV.get(`noted:${now.ymd}`, "json")) || {}; for (const p of out) if ((p.paid || []).length) p.noted = N[`${p.v}-${p.r}`] || null; } catch (e) {}   // 2026-12-28: note に載せ終えた時刻
   out.sort((a, b) => (a.dl < b.dl ? 1 : a.dl > b.dl ? -1 : 0));
-  let mon = null; if (now.ymd === jst().ymd) { try { const M = await KV.get(`mon:${now.ymd.slice(0, 6)}`, "json"); mon = { sum: (M && M.sum) || {}, miss: M ? Object.keys(M.days).filter(y => !M.days[y]) : [] }; } catch (e) {} }
+  let mon = null; if (now.ymd === jst().ymd) { try { const M = await KV.get(`mon:${now.ymd.slice(0, 6)}`, "json"); if (M && M.sum && !M.g2) delete M.sum["ガチ"]; mon = { sum: (M && M.sum) || {}, miss: M ? Object.keys(M.days).filter(y => !M.days[y]) : [] }; } catch (e) {} }
   const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum, mon });
   await cache.put(ckey, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=20" } }));
   return new Response(body, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
