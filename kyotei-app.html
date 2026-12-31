@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,8 +18,8 @@
 :root{--ink:#0C141D;--panel:#131F2B;--panel2:#1A2B3B;--line:rgba(148,180,210,.18);--text:#E9EFF5;--sub:#9DB2C5;--faint:#7189A0;--wake:#41C6D9;--pos:#4CC97E;--neg:#F07B8A;--gold:#F2C14E;
   --st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;overflow:hidden;background:var(--ink);color:var(--text);font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
-button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+html,body{height:100%;overflow:hidden;touch-action:manipulation;background:var(--ink);color:var(--text);font-family:"Noto Sans JP","Hiragino Sans","Yu Gothic UI",system-ui,sans-serif;font-size:15px;line-height:1.5;-webkit-text-size-adjust:100%}
+button{touch-action:manipulation;font:inherit;color:inherit;background:none;border:0;cursor:pointer}
 :focus-visible{outline:2px solid var(--wake);outline-offset:-2px}
 #app{position:fixed;inset:0;display:flex;flex-direction:column;max-width:720px;margin:0 auto}
 header{flex:none;padding:calc(var(--st) + 6px) 6px 6px;display:flex;align-items:center;min-height:calc(var(--st) + 54px);border-bottom:1px solid var(--line);background:var(--panel)}
@@ -151,6 +151,7 @@ function desk(){ return deskP||(deskP=new Promise((ok,ng)=>{ const t=setTimeout(
       const st=D.createElement("style"); st.textContent=css(); D.head.appendChild(st);
       W.pickTimeline=(v,r)=>go(`r/${v}-${r}/yoso`);              /* 成績の一覧などからレースを押したとき */
       if(W.navigator.serviceWorker) W.navigator.serviceWorker.addEventListener("message",e=>{ if(e.data&&e.data.type==="openRace") openParam(e.data.race); });
+      D.addEventListener("focusout",()=>resyncs());              /* 2026-12-31c: 中の入力欄を閉じたあとも */
       ok(W); }catch(e){ clearTimeout(t); ng(e); } };
   F.src="kyotei-analysis-desk.html?app=1"; })); }
 function reDesk(){ deskP=null; LD={busy:false,want:null,done:null}; W=D=null; SNAP=null; return desk(); }
@@ -227,7 +228,32 @@ function draw(){ const pg=P.p, nv=pg==="venue"||pg==="race"?"races":pg; document
 function deskView(k){ if(W){ face(k); return; } face(null); $("view").hidden=true; loading("読み込み中"); desk().then(draw).catch(e=>{ if(!W) fail(e.message); }); }
 function loading(t,p){ const l=$("load"); l.hidden=false; l.innerHTML=`<div class="spin"><svg><use href="#i-ref"/></svg></div><b>${esc(t)}</b><p>${esc(p||"")}</p>`; }
 function fail(t){ const l=$("load"); l.hidden=false; l.innerHTML=`<b>読み込めませんでした</b><p>${esc(t)}</p><button class="btn p" data-act="retry" style="width:200px">もう一度</button>`; }
-const V=h=>{ const e=$("view"); if(e.dataset.h!==h){ e.dataset.h=h; e.innerHTML=h; } face(null); e.hidden=false; };
+/* 2026-12-31c: 押した場所と反応する場所のズレ対策。
+   1. 自動の更新(20秒ごと・新しい通知やアラート)は、指が触れている間と離してから1.2秒は待つ。押そうとした行が下へ動かないように
+   2. 途中まで見ているときに上に行が増えたら、見ている行の位置を保つ。横に動かした区分の列もそのまま
+   3. 更新で行が動いた直後(0.35秒)に押されたら、その1回は無視する
+   4. キーボードを閉じたあと・画面に戻ったときに、iPhone が画面をずらしたままにすることがあるので戻す(resync) */
+let ACT=0, DOWN=0, TOUCH=0, MOVED=0, SKIP=0, VKEY="", LATE=0;
+const vkey=()=>[P.p,P.v,P.r,P.t,P.s].join("/");
+function anchor(e){ const t=e.getBoundingClientRect().top, A=[...e.querySelectorAll("[data-go]")], x=A.find(b=>b.getBoundingClientRect().bottom>t+4); if(!x) return null; const g=x.dataset.go, S=A.filter(b=>b.dataset.go===g); return {g,n:S.length-S.indexOf(x),y:x.getBoundingClientRect().top}; }
+const V=h=>{ const e=$("view"), k=vkey(), same=k===VKEY&&!e.hidden;
+  if(e.dataset.h!==h){ const auto=same&&!ACT;
+    if(auto&&(DOWN||Date.now()-TOUCH<1200)){ clearTimeout(LATE); LATE=setTimeout(()=>draw(true),700); return; }
+    const c=e.querySelector(".chips"), cl=c?c.scrollLeft:0, a=auto&&e.scrollTop>0?anchor(e):null, st=e.scrollTop;
+    e.dataset.h=h; e.innerHTML=h;
+    if(same){ const d=e.querySelector(".chips"); if(d) d.scrollLeft=cl; }
+    if(a){ const S=[...e.querySelectorAll("[data-go]")].filter(b=>b.dataset.go===a.g), x=S[S.length-a.n]; e.scrollTop=x?e.scrollTop+x.getBoundingClientRect().top-a.y:st; }
+    if(auto&&!a) MOVED=Date.now(); }
+  VKEY=k; face(null); e.hidden=false; };
+{ const dn=()=>{ DOWN=1; TOUCH=Date.now(); SKIP=TOUCH-MOVED<350; }, up=()=>{ DOWN=0; TOUCH=Date.now(); }, o={passive:true,capture:true};
+  addEventListener("touchstart",dn,o); addEventListener("touchend",up,o); addEventListener("touchcancel",up,o); addEventListener("scroll",()=>{ TOUCH=Date.now(); },o); }
+const typing=()=>{ const f=d=>{ const a=d&&d.activeElement; return !!a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)&&!/^(checkbox|radio|button|range)$/.test(a.type); }; try{ return f(document)||f(D); }catch(e){ return false; } };
+function resync(){ if(typing()) return; const s=document.scrollingElement; if(scrollY||(s&&s.scrollTop)||document.body.scrollTop||(window.visualViewport&&visualViewport.offsetTop>0&&visualViewport.scale<1.01)){ scrollTo(0,0); if(s) s.scrollTop=0; document.body.scrollTop=0; }
+  const a=$("app"); a.style.bottom="1px"; void a.offsetHeight; requestAnimationFrame(()=>{ a.style.bottom=""; }); }   /* 1コマだけ高さを変えて、押せる場所を計算し直させる */
+const resyncs=()=>[60,400,900].forEach(t=>setTimeout(resync,t));
+addEventListener("focusout",resyncs); addEventListener("pageshow",resyncs); addEventListener("orientationchange",resyncs); addEventListener("scroll",()=>{ if(scrollY&&!typing()) resync(); });
+document.addEventListener("visibilitychange",()=>{ DOWN=0; if(document.visibilityState==="visible") resyncs(); });
+if(window.visualViewport){ let H=visualViewport.height; visualViewport.addEventListener("resize",()=>{ const n=visualViewport.height; if(n>H+80) resyncs(); H=n; }); }
 function dRaces(){ const nm=now(), vs=[...new Set(RACES.map(x=>x.v))], rest=RACES.filter(x=>x.m>=nm).length;
   head("今日のレース",RACES.length?`${vs.length}場・残り${rest}レース`:"");
   if(ERR==="key") return V(KEYMSG());
@@ -303,9 +329,9 @@ function dAlert(){ head("アラート",RNOW?`${RNOW} 時点・条件に合った
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-31b${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-31c${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
 
-document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; const a=b.dataset.act, v=b.dataset.v;
+document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; if(SKIP&&b.closest("#view")){ SKIP=0; return; } SKIP=0; ACT=1; setTimeout(()=>{ ACT=0; },0); const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
   if(a==="mode"){ VMODE=v; ls.set("kyoteiAppList",v); draw(); } else if(a==="om"){ OM=v; draw(); } else if(a==="oh"){ OH=+v; draw(); } else if(a==="nc"){ const x=(document.querySelector(".chips")||{}).scrollLeft||0; if(!v) NC.clear(); else { NC.has(v)?NC.delete(v):NC.add(v); if(NC.size===NCS.length) NC.clear(); } ls.set("kyoteiAppNc",[...NC]); draw(); const c=document.querySelector(".chips"); if(c) c.scrollLeft=x; }
   else if(a==="al"){ AO.has(v)?AO.delete(v):AO.add(v); ls.set("kyoteiAppAl",[...AO]); draw(); }
