@@ -172,11 +172,11 @@ async function load(force){ if(!W) await desk(); if(!W.pushCfg()){ ERR="key"; dr
     ERR=RACES.length?"":"none"; }
   catch(e){ ERR=e.message||"読み込めませんでした"; }
   $("ref").classList.remove("spin"); index(); draw(true); }
-const REFC=new Set(["本線","抑え","狙い","シミュ12","2リード","基本→2連単"]), ORD=["★★","★","◎","基本","期待値","ガチ","単勝","単勝8","万舟"];
+const REFC=new Set(["本線","抑え","狙い","シミュ12","2リード","基本→2連単"]), ORD=["★★","★","◎","基本","期待値","ガチ","単勝","単勝8","複勝8","万舟"];
 let IDX={};
 function index(){ IDX={}; for(const x of ROWS){ const k=`${+x.v}-${+x.r}`, o=IDX[k]||(IDX[k]={c:{},win:null,hit:new Set()}); (o.c[x.cat]||(o.c[x.cat]=[])).push(x); if(x.win&&String(x.win).split("-").length===3) { o.win=x.win; if(x.wp) o.wp=+x.wp; } /* 2026-12-29c: 単勝・2連単の行の win は1着だけ・2着までなので、3連単の結果には使わない */ if(x.res==="的中"&&!REFC.has(x.cat)) o.hit.add(x.cat); } }
 const info=(v,r)=>IDX[`${v}-${r}`]||{c:{},win:null,hit:new Set()};
-const tags=(o,all)=>ORD.filter(c=>o.c[c]&&(all||c!=="万舟")).map(c=>`<span class="tag${o.hit.has(c)?" h":["★★","★","◎"].includes(c)?" g":""}">${c==="ガチ"?"ガチガチ":c==="単勝8"?"単勝(8年)":c}${o.hit.has(c)?" 的中":""}</span>`).join("");
+const tags=(o,all)=>ORD.filter(c=>o.c[c]&&(all||c!=="万舟")).map(c=>`<span class="tag${o.hit.has(c)?" h":["★★","★","◎"].includes(c)?" g":""}">${c==="ガチ"?"ガチガチ":c==="単勝8"?"単勝(8年)":c==="複勝8"?"複勝(8年)":c}${o.hit.has(c)?" 的中":""}</span>`).join("");
 
 /* ── 画面の切り替え(#…) ── */
 const TABS=[["yoso","予想"],["shusso","出走表"],["choku","直前"],["odds","オッズ"],["simu","シミュ"],["kekka","結果"],["data","データ"]];
@@ -216,7 +216,7 @@ function snap(k){ const A=W.__lastAuto||{}, ck=A.choku==="ok", ori=X("origData")
 const NAV=[["races","レース","i-race"],["push","通知","i-bell"],["al","アラート","i-al"],["res","成績","i-chart"],["set","設定","i-set"]];
 $("nav").innerHTML=NAV.map(([p,t,i])=>`<button data-go="${p==="races"?"":p}" data-p="${p}"><svg><use href="#${i}"/></svg>${t}</button>`).join("");
 function head(t,s,b){ $("ttl").textContent=t; $("sub").innerHTML=s||""; $("back").hidden=!b; }
-let VMODE=ls.get("kyoteiAppList","v"), OH=1, OM="n", NCS=["★★","★","◎","基本","期待値","ガチ","単勝","単勝8","万舟"], NC=(v=>new Set(Array.isArray(v)?v.filter(c=>NCS.includes(c)):v==="all"?[]:NCS.includes(v)?[v]:["★★","★","◎"]))(ls.get("kyoteiAppNc","top"));   /* 2026-12-29a: 通知の区分は複数選べる。空=全部 */
+let VMODE=ls.get("kyoteiAppList","v"), OH=1, OM="n", NCS=["★★","★","◎","基本","期待値","ガチ","単勝","単勝8","複勝8","万舟"], NC=(v=>new Set(Array.isArray(v)?v.filter(c=>NCS.includes(c)):v==="all"?[]:NCS.includes(v)?[v]:["★★","★","◎"]))(ls.get("kyoteiAppNc","top"));   /* 2026-12-29a: 通知の区分は複数選べる。空=全部 */
 function empty(b,p,btn){ return `<div class="empty"><b>${b}</b>${p||""}${btn||""}</div>`; }
 const KEYMSG=()=>empty("最初に中継の鍵を入れてください","今のデスクで使っているものと同じです。同じ端末・同じホーム画面のアイコンから開けば引き継がれます。",`<button class="btn p" data-go="set/proxy">鍵を入れる</button>`);
 function draw(){ const pg=P.p, nv=pg==="venue"||pg==="race"?"races":pg; document.querySelectorAll("#nav button").forEach(b=>b.dataset.p===nv?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
@@ -301,7 +301,7 @@ function dOdds(){ const S=SNAP; if(!S.odds.length) return V(empty("オッズは�
   const m=Object.fromEntries(S.odds.map(x=>[x.c,x])), o=[1,2,3,4,5,6].filter(i=>i!==OH);
   V(seg+`<div class="hd">${[1,2,3,4,5,6].map(i=>`<button class="b${i}" data-act="oh" data-v="${i}" aria-pressed="${i===OH}" aria-label="1着 ${i}号艇">${i}</button>`).join("")}</div><div class="cd"><table class="t og"><tr><th>3着＼2着</th>${o.map(j=>`<th><span class="bn b${j}" style="margin:auto;width:26px;height:26px;font-size:14px">${j}</span></th>`).join("")}</tr>${o.map(q=>`<tr><td><span class="bn b${q}" style="margin:auto;width:26px;height:26px;font-size:14px">${q}</span></td>${o.map(j=>{ const x=j===q?null:m[`${OH}-${j}-${q}`]; return `<td class="${x&&good(x)?"v":""}">${j===q?"":x?(x.o>=100?x.o.toFixed(0):x.o.toFixed(1)):"—"}</td>`; }).join("")}</tr>`).join("")}</table>${note}</div>`); }
 const lapG=y=>(W&&W.head8&&W.head8(y)?`<b style="color:var(--gold)">8年の頭</b> `:"")+(W&&W.lapGood&&W.lapGood(y)?`<b style="color:var(--gold)">一周3-4位</b> `:"");   /* 2026-12-29b: デスクの lapGood と同じ印 */
-const CN={"本線":"参考 本線","抑え":"参考 抑え","狙い":"参考 狙い","シミュ12":"シミュ12点","単勝":"単勝(AI)","単勝8":"単勝(8年)","2リード":"⏱2号艇リード(試し)","万舟":"万舟狙い","ガチ":"ガチガチ"};
+const CN={"本線":"参考 本線","抑え":"参考 抑え","狙い":"参考 狙い","シミュ12":"シミュ12点","単勝":"単勝(AI)","単勝8":"単勝(8年)","複勝8":"複勝(8年)","2リード":"⏱2号艇リード(試し)","万舟":"万舟狙い","ガチ":"ガチガチ"};
 /* 2026-12-29f: 「予想」タブに参考買い目(本線・抑え・狙い)。中のデスクの「基本の買い目」の下(「補正後の1着率」の前。見つからなければ判定の一番下)に置く。デスクが描き直すと消えるので、描くたびに無ければ作る(中継の判定で出た目。締切10分前ごろ) */
 function refBox(v,r,x){ const c=info(v,r).c, cs=["本線","抑え","狙い"].filter(k=>c[k]), pre=x&&x.m>now(); let b=D.getElementById("appRef");
   if(!b){ b=D.createElement("div"); b.id="appRef"; b.className="vd-parts"; const co=D.getElementById("comboOut"), a=co.querySelector(".p1"); a?a.before(b):co.after(b); }
@@ -309,7 +309,7 @@ function refBox(v,r,x){ const c=info(v,r).c, cs=["本線","抑え","狙い"].fil
   const h=`<b style="font-size:15px">参考買い目</b>${cs.length?`<div style="margin-top:8px">${cs.map(row).join("")}</div><div class="vd-note">全レースに出す目安です(1点ずつ買うと過去の回収率は約80%)。小さい数字は判定したときのオッズ。</div>`:`<div class="vd-note">${pre?"締切10分前ごろの判定で出ます。このまま開いておけば自動で出ます。":"このレースの記録はありません。"}</div>`}`;
   if(b.dataset.h!==h){ b.dataset.h=h; b.innerHTML=h; } }
 function dKekka(v,r,x){ const o=info(v,r), cs=[...ORD,"2リード","本線","抑え","狙い","シミュ12"].filter(c=>o.c[c]), jcd=String(v).padStart(2,"0");
-  const L=c=>{ const a=o.c[c].slice().sort((p,q)=>p.c<q.c?-1:1), h=a.find(y=>y.res==="的中"); return `<div class="or" style="flex-wrap:wrap"><b style="width:100%;font-size:14px">${CN[c]||c}${h?` <span style="color:var(--pos)">的中 ${(+h.pay).toLocaleString()}円</span>`:""}</b>${a.map(y=>`<span style="${y.res==="はずれ"?"opacity:.45":""}">${lapG(y)}${tk(y.c)} <small>${y.o?(+y.o).toFixed(1):""}${y.be?` 分岐${(+y.be).toFixed(1)}`:""}</small></span>`).join("")}</div>`; };
+  const L=c=>{ const a=o.c[c].slice().sort((p,q)=>p.c<q.c?-1:1), h=a.find(y=>y.res==="的中"); return `<div class="or" style="flex-wrap:wrap"><b style="width:100%;font-size:14px">${CN[c]||c}${h?` <span style="color:var(--pos)">的中 ${(+h.pay).toLocaleString()}円</span>`:""}</b>${a.map(y=>`<span style="${y.res==="はずれ"?"opacity:.45":""}">${lapG(y)}${tk(y.c)} <small>${y.o?(+y.o).toFixed(1):""}${y.be?` 分岐${(+y.be).toFixed(1)}`:""}</small>${y.tf?` <b style="color:var(--gold)">単複★</b>`:""}</span>`).join("")}</div>`; };
   V(`<div class="cd" style="text-align:center"><h2>3連単の結果</h2>${o.win?`<div style="transform:scale(1.5);margin:14px 0">${tk(o.win)}</div>${o.wp?`<p style="font-size:22px;font-weight:700;margin:0 0 10px">${o.wp.toLocaleString()}円</p>`:""}`:`<p style="color:var(--sub);padding:8px 0">${x&&x.m>=now()?`まだ締切前です(${left(x.m)})`:"結果待ち、または記録がありません"}</p>`}<a class="btn" target="_blank" rel="noopener" href="https://www.boatrace.jp/owsp/sp/race/raceresult?rno=${String(r).padStart(2,"0")}&jcd=${jcd}&hd=${ymd()}">公式の結果を開く</a></div>`
    +(cs.length?`<div class="cd"><h2>このレースで出た目</h2>${cs.map(L).join("")}<p class="n">締切10分前ごろの判定で出た目です。小さい数字は判定したときのオッズ(倍)。</p></div>`:"")); }
 function dPush(){ head("通知",RNOW?`${RNOW} 時点・今日出た目`:"今日出た目"); if(ERR==="key") return V(KEYMSG());
@@ -317,7 +317,7 @@ function dPush(){ head("通知",RNOW?`${RNOW} 時点・今日出た目`:"今日�
   ROWS.filter(x=>ok(x.cat)).forEach(x=>{ const k=`${x.v}|${x.r}|${x.cat}`; (G.get(k)||G.set(k,[]).get(k)).push(x); });
   const MR=ok("万舟")&&W&&W.manRank?W.manRank(ROWS):null, A=[...G.values()].sort((a,b)=>mins(b[0].dl)-mins(a[0].dl)||ORD.indexOf(a[0].cat)-ORD.indexOf(b[0].cat)), nm=now();
   V(`<div class="chips" role="group" aria-label="区分"><button data-act="nc" data-v="" aria-pressed="${!NC.size}">全部</button>${NCS.map(a=>`<button data-act="nc" data-v="${a}" aria-pressed="${NC.has(a)}">${CN[a]||a}</button>`).join("")}</div>`+(A.length?`<div class="rl">${A.slice(0,150).map(L=>{ const x=L[0], h=L.find(y=>y.res==="的中"), w=L.some(y=>y.res!=="的中"&&y.res!=="はずれ"), pre=w&&mins(x.dl)>nm;
-    return `<button class="nf" data-go="r/${+x.v}-${+x.r}/${pre?"yoso":"kekka"}"><span class="h"><span class="tag${["★★","★","◎"].includes(x.cat)?" g":""}">${CN[x.cat]||x.cat}</span><b>${esc(VEN[+x.v])} ${+x.r}R</b><span class="s ${h?"hit":pre?"pre":""}">${h?`的中 ${(+h.pay).toLocaleString()}円`:pre?`${left(mins(x.dl))}`:w?"結果待ち":`はずれ${x.win?` ${esc(x.win)}`:""}${x.wp?` ${(+x.wp).toLocaleString()}円`:""}`}</span></span><span class="l">${L.slice().sort((a,b)=>a.c<b.c?-1:1).map(y=>`<span class="${y.res==="的中"?"ok":y.res==="はずれ"?"miss":""}">${MR&&MR.get(y)?`上位${MR.get(y)} `:""}${lapG(y)}${tk(y.c)} ${y.o?(+y.o).toFixed(1)+"倍":""}${y.be?` 分岐${(+y.be).toFixed(1)}倍${y.o?+y.o>=+y.be?" ◯":" ✕":""}`:""}${y.cat==="単勝8"?` 見込み${(+y.ev).toFixed(2)}${y.w?` <b style="color:var(--gold)">重なり</b>`:""}`:""}</span>`).join("")}</span></button>`; }).join("")}</div>`:empty("まだありません","判定は締切の10分ほど前に出ます。"))); }
+    return `<button class="nf" data-go="r/${+x.v}-${+x.r}/${pre?"yoso":"kekka"}"><span class="h"><span class="tag${["★★","★","◎"].includes(x.cat)?" g":""}">${CN[x.cat]||x.cat}</span><b>${esc(VEN[+x.v])} ${+x.r}R</b><span class="s ${h?"hit":pre?"pre":""}">${h?`的中 ${(+h.pay).toLocaleString()}円`:pre?`${left(mins(x.dl))}`:w?"結果待ち":`はずれ${x.win?` ${esc(x.win)}`:""}${x.wp?` ${(+x.wp).toLocaleString()}円`:""}`}</span></span><span class="l">${L.slice().sort((a,b)=>a.c<b.c?-1:1).map(y=>`<span class="${y.res==="的中"?"ok":y.res==="はずれ"?"miss":""}">${MR&&MR.get(y)?`上位${MR.get(y)} `:""}${lapG(y)}${tk(y.c)} ${y.o?(+y.o).toFixed(1)+"倍":""}${y.be?` 分岐${(+y.be).toFixed(1)}倍${y.o?+y.o>=+y.be?" ◯":" ✕":""}`:""}${y.cat==="単勝8"||y.cat==="複勝8"?` 見込み${(+y.ev).toFixed(2)}${y.w?` <b style="color:var(--gold)">重なり</b>`:""}${y.tf?` <b style="color:var(--gold)">単複★</b>`:""}`:""}</span>`).join("")}</span></button>`; }).join("")}</div>`:empty("まだありません","判定は締切の10分ほど前に出ます。"))); }
 /* 2026-12-31b: アラート。中身はデスクの alList・alSumHtml と同じもの */
 let AO=(v=>new Set(Array.isArray(v)?v:["S","A","注意"]))(ls.get("kyoteiAppAl",null));
 function dAlert(){ head("アラート",RNOW?`${RNOW} 時点・条件に合った艇`:"条件に合った艇"); if(ERR==="key") return V(KEYMSG());
@@ -329,7 +329,7 @@ function dAlert(){ head("アラート",RNOW?`${RNOW} 時点・条件に合った
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-31e${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-31f${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; if(SKIP&&b.closest("#view")){ SKIP=0; return; } SKIP=0; ACT=1; setTimeout(()=>{ ACT=0; },0); const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);

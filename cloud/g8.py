@@ -37,6 +37,34 @@ def calc(M, names, S, v, r, month, ex, ws, wv, arrow):
     return [(float(a), float(b), float(a * b)) for a, b in zip(p, h)]
 
 
+# ── 2026-12-31夜: 複勝(8年)。2着以内に入る確率(1着率 + 誰かが勝ったときの2着率)×当たったときの複勝の払戻。見込み1.2以上 ──
+FU_MIN = 1.2
+KEY = ["nat", "rw_40", "rw_150", "r3_40", "r3_150", "st_40", "st_150", "mk150", "sa150", "ex", "m2", "g", "lw100", "l330", "pt6", "mex30", "lane"]
+CTX = ["ven", "rno", "ws", "wv", "hw", "sw", "grd", "mon", "vw"]
+
+
+def load_fu(gz2, gz3):
+    import lightgbm as lgb
+    a, b = (gzip.decompress(base64.b64decode(x)).decode() for x in (gz2, gz3)); b, s2 = b.rsplit("\ns2=", 1); m2, m3 = lgb.Booster(model_str=a), lgb.Booster(model_str=b)
+    if m2.num_feature() != 113 or m3.num_feature() != 57: raise ValueError(f"複勝のモデルの材料の数が違います({m2.num_feature()}・{m3.num_feature()})")
+    return m2, m3, float(s2)
+
+
+def fuku(MF, nm, X, p):
+    """→ [(2着以内の確率, 当たったときの払戻, 見込み)]×6。nm・X は matrix の戻り値、p は1着率"""
+    j = {n: i for i, n in enumerate(nm)}; K = [j[n] for n in KEY]; C = [j[n] for n in CTX]; SF = [i for i, n in enumerate(nm) if not n.startswith("I_") and n not in ("c1mk_1", "st_40_1")]; q = np.array(p, float).copy()
+    for a in range(6):
+        c = [x for x in range(6) if x != a]; A = np.repeat(X[[a]][:, K], 5, 0); s = MF[0].predict(np.concatenate([X[c][:, SF], A, X[c][:, K] - A], 1).astype(np.float32), raw_score=True); s = np.exp(s - s.max()); q[c] += p[a] * s / s.sum()
+    top = lambda n: np.repeat(np.sort(np.nan_to_num(X[:, j[n]]))[::-1][None], 6, 0); F = np.concatenate([X[:, K], X[:, [j["R_nat"], j["R_rw_40"]]], np.repeat(X[[0]][:, C], 6, 0), np.repeat(X[[0]][:, K], 6, 0), top("nat"), top("rw_40")], 1).astype(np.float32)
+    h = np.exp(MF[1].predict(F) + MF[2] / 2); return [(float(a), float(b), float(a * b)) for a, b in zip(q, h)]
+
+
+def fu_picks(M, MF, names, S, v, r, month, b8):
+    """[[号艇, 見込み, 2着以内の確率, 当たったときの払戻(倍)]]。材料の確かめは picks と同じ(先に picks が通っていること)"""
+    a = (names, S, v, r, month, b8["ex"], float(b8["ws"]), float(b8["wv"]), int(b8.get("wi") or 0)); nm, X = matrix(*a); p = [x[0] for x in calc(M, *a)]
+    return [[i + 1, round(e, 3), round(q, 4), round(h, 2)] for i, (q, h, e) in enumerate(fuku(MF, nm, X, p)) if e >= FU_MIN]
+
+
 def picks(M, names, S, v, r, month, b8):
     """b8 = 中継が直前情報から読んだ {ex: 展示6艇, ws: 風速, wv: 波, wi: 矢印の番号}"""
     if not b8 or len(b8.get("ex") or []) != 6 or any(not x or not 6 <= x <= 8 for x in b8["ex"]) or b8.get("ws") is None or b8.get("wv") is None: raise ValueError("展示か風・波が読めない")
