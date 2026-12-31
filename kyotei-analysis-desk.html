@@ -1190,7 +1190,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-31a</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2026-12-31b</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -2920,6 +2920,18 @@ async function tanshoRender(){
     const o=tanshoCalc(window.TANSHO_M,m.X,m.RC,m.Op,Math.max(m.mb,0),m.tag); if(me!==tanshoSeq) return; if(!o.ai.every(x=>x>=0&&x<=1)){ note("計算できませんでした"); return; }
     window.__tansho={...o,m}; el.innerHTML=tanshoHtml(o,m); const od=await tanOddsGet(); if(od&&me===tanshoSeq){ window.__tansho.od=od; el.innerHTML=tanshoHtml(o,m,od); } }
   catch(e){ console.warn(e); note("計算できませんでした("+e.message+")"); }
+}
+/* 2026-12-31b: 前付け・チルト跳ねの注意(選手とお客さんの心理)。判定には使わない。根拠: プロジェクト「検証_前付けとチルト跳ねの心理戦」(2025-03〜2026-12-13・展示の進入) */
+function shinriBoxHtml(){
+  try{ const scr=scratchedLanes(), X={}; for(let i=1;i<=6;i++){ if(scr.includes(i)) return ""; X[+document.getElementById("crs"+i).value]=i; }
+    if([1,2,3,4,5,6].some(c=>!X[c])) return "";
+    const ch=n=>`<span class="chip" style="width:20px;height:20px;font-size:12px;background:${BC[n-1]};color:${BT[n-1]}">${n}</span>`, out=[], mt=[X[1],X[2]].filter(n=>n>=3), T=(window.__parts||{}).tilt||[];
+    if(mt.length) out.push(`⚠️ ${mt.map(ch).join("")} <b>${mt.join("・")}号艇が前付け → ${X[1]===1?"1号艇を過信しない":"1号艇がインを取られた"}</b><div class="vd-note">展示で前付けがあった4,104レースでは、1コースの1着は約40%(ふつうは約56%)、単勝の回収率は約85%(ふつうは約91%)で割高。${X[1]===1?"インを守った1号艇は、フライングがふつうの約2.6倍で、スタートも遅め。":""}2〜4コース(${[2,3,4].map(c=>ch(X[c])).join("")})の単勝は82〜87%で、ふつう(68〜74%)より割安でした。本番で進入が変わることもあります。</div>`);
+    const J={4:["まくり一発に注意","4コースの跳ねは、1着が約27%(ふつうは約10%)。単勝の回収率は約110%ですが、245レースと少なく(90%の幅86〜134%)、まだ偶然かもしれません。"],
+      5:["まくりに注意","5コースの跳ねは、1着が約17%(ふつうは約6%)。単勝の回収率は約78%(376レース)。"],
+      6:["全艇のスタートが早くなりやすい","6コースの跳ねがいると、6艇とも平均スタートが約0.01秒早く、フライングも少し増えます(1,360レース)。6コースの1着は約8%(ふつうは約2%)に増えますが、単勝の回収率は約41%で買われすぎです。"]};
+    [4,5,6].forEach(c=>{ const n=X[c], t=T[n-1]; if(t>=1.5) out.push(`🚀 ${ch(n)} <b>${n}号艇 チルト+${t.toFixed(1)}(${c}コース) → ${J[c][0]}</b><div class="vd-note">${J[c][1]}</div>`); });
+    return out.length?`<div class="vd-parts" id="shinriBox">${out.join('<div style="height:8px"></div>')}<div class="vd-note">目安で、★★・★・◎・基本と単勝(試し)の判定には使っていません。</div></div>`:""; }catch(e){ return ""; }
 }
 function partsBoxHtml(E){
   const P=window.__parts; if(!P) return "";
@@ -5029,7 +5041,7 @@ function runComboJudge(){
   let h="";
   if(bad.length) h+=`<div class="vd-warn">`+bad.map(([name,st,txt])=>`${st==="ng"?"❌":"⚠️"} <b>${name}</b>: ${String(txt).replace(/</g,"&lt;")}`).join("<br>")+`</div>`;
   h+=verdictTopHtml(E0);
-  if(chokuOk){ h+=`<div id="tanshoBox"></div>`+kazeBoxHtml()+kojimaBoxHtml()+partsBoxHtml(E0)+makuriBoxHtml()+gapBoxHtml(); setTimeout(tanshoRender,60); }
+  if(chokuOk){ h+=`<div id="tanshoBox"></div>`+kazeBoxHtml()+kojimaBoxHtml()+shinriBoxHtml()+partsBoxHtml(E0)+makuriBoxHtml()+gapBoxHtml(); setTimeout(tanshoRender,60); }
 
   /* スリット隊形などの検証済みパターン */
   if(formHit){
