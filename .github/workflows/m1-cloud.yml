@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["cloud/m1_cloud.py", ".github/workflows/m1-cloud.yml"]
+    paths: ["cloud/m1_cloud.py", "cloud/g8.py", ".github/workflows/m1-cloud.yml"]
 permissions:
   contents: read
   actions: write
@@ -30,7 +30,7 @@ jobs:
       - name: 用意(動画の道具・日本語の字・ブラウザ操作)
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-noto-cjk >/dev/null
-          pip install -q playwright
+          pip install -q playwright lightgbm numpy
       - name: 予想が出たレースを動画にする
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

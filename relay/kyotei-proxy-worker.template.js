@@ -91,7 +91,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-31b";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-31c";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -387,8 +387,8 @@ async function vapidJwt(v, aud) {
   const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, key, enc.encode(head + "." + body));
   return head + "." + body + "." + b64u(sig);
 }
-const catN = c => c === "ガチ" ? "ガチガチ" : c;   // 2026-12-30: 表示だけ「ガチガチ」(記録と通知の設定の名前は「ガチ」のまま)
-const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ", "期待値", "単勝", "2連単"];   // 2026-12-28: 単勝(AI)。選んだ端末だけ。2026-12-20: 2連単(基本の買い目の1着-2着)。選んだ端末だけ
+const catN = c => c === "ガチ" ? "ガチガチ" : c === "単勝8" ? "単勝(8年)" : c;   // 2026-12-30: 表示だけ「ガチガチ」(記録と通知の設定の名前は「ガチ」のまま)
+const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ", "期待値", "単勝", "単勝8", "2連単"];   // 2026-12-28: 単勝(AI)。選んだ端末だけ。2026-12-20: 2連単(基本の買い目の1着-2着)。選んだ端末だけ
 const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : ["★★", "★", "◎", "基本", "ガチ", "期待値"]);   // 選んでいない端末は万舟狙い以外を受け取る(万舟狙いは1日100レース前後出るため、選んだ端末だけ)
 /* items: [{cat, line}]。端末ごとに選んだ区分の行だけにして送る(1つもなければ送らない)。title は区分の一番上で決める */
 /* 2026-12-28: 万舟狙いは、同じレースの中で期待値(=乖離)の大きい順に上位3点へ印。デスクの「通知の結果」(manRank)と同じ決め方 */
@@ -641,6 +641,9 @@ async function archiveDay(KV, ymd, st, R) {
   if (!KV.sweep) return;
   const w20 = await KV.get(`w20:${ymd}`, "json");
   await KV.put(`arc:${ymd}`, JSON.stringify({ ymd, at: Date.now(), star: VER_STAR, picks: st.picks || [], ref: st.ref || {}, res: R || {}, w20: w20 || null, lead: st.lead || {}, al: st.al || {} }));
+  { const T = (await KV.get(`tan:${ymd}`, "json")) || {}, q = [0, 0, 0, 0, 0, 0]; let any = 0;   // 2026-12-31: 単勝(8年)の通算(日ごと)。後ろの3つはAIの単勝と重なった目
+    for (const k in T) for (const t of T[k].G || []) { const [res, pay] = tanRes((R || {})[k], t[0]); if (res !== "的中" && res !== "はずれ") continue; any = 1; for (const j of t[5] ? [0, 3] : [0]) { q[j]++; q[j + 1] += res === "的中" ? 1 : 0; q[j + 2] += pay; } }
+    if (any) { const A = (await KV.get("g8:all", "json")) || {}; A[ymd] = q; await KV.put("g8:all", JSON.stringify(A)); } }
   if (Object.keys(st.al || {}).length) { const A = (await KV.get("al:all", "json")) || {}; A[ymd] = alertSum(alertRows(st, R || {})); await KV.put("al:all", JSON.stringify(A)); }   // アラートの通算(日ごと)
   { const B = simBattle(st.ref, (await KV.get(`sim:${ymd}`, "json")) || {}, R); if (B.r) { const A = (await KV.get("sim12:all", "json")) || {}; A[ymd] = [B.r, B.sim.n, B.sim.rh, B.sim.ret, B.ref.n, B.ref.rh, B.ref.ret]; await KV.put("sim12:all", JSON.stringify(A)); } }   // 対決の通算(日ごと)
   if (Object.keys(st.lead || {}).length) { const A = (await KV.get("lead:all", "json")) || {}, L = Object.keys(st.lead).map(k => leadRes((R || {})[k])).filter(x => x[0] === "的中" || x[0] === "はずれ");   // 2リードの通算(日ごと)
@@ -703,6 +706,12 @@ function joinResults(st, R) {
       if (x && x.ver === 2) { if (!x.tan) res = "結果なし"; else { const h = x.tan.find(z => z[0] === c); win = x.tan.map(z => z[0]).join("・"); if (h) { res = "的中"; pay = h[1]; } else res = "はずれ"; } } else if (x && x.none) res = "結果なし";
       rows.push({ cat: "単勝", v, r, ven: VEN[v], dl: f.dl, c, o: t[4] || null, ev: t[4] ? +(t[2] * 0.965 * t[4]).toFixed(2) : null, be: tanBe(t[2]), wr: t[1], at: f.at, res, pay, win });
       const S = sum["単勝"] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
+      if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; } } }
+  /* 2026-12-31: 単勝(8年) */
+  for (const k in (st.tan || {})) { const f = st.tan[k], [v, r] = k.split("-").map(Number);
+    for (const t of f.G || []) { const [res, pay, win] = tanRes(R[k], t[0]);
+      rows.push({ cat: "単勝8", v, r, ven: VEN[v], dl: f.dl, c: String(t[0]), o: t[4] || null, ev: t[1], w: t[5] ? 1 : 0, at: f.at, res, pay, win });
+      const S = sum["単勝8"] ||= { n: 0, hit: 0, inv: 0, ret: 0, wait: 0 };
       if (res === "待ち") S.wait++; else if (res !== "結果なし") { S.n++; S.inv += 100; S.ret += pay; if (res === "的中") S.hit++; } } }
   /* 2026-12-29: 一周で2号艇が0.5秒以上リード → 2号艇の単勝(試しの記録) */
   for (const k in (st.lead || {})) { const f = st.lead[k], [v, r] = k.split("-").map(Number), [res, pay, win] = leadRes(R[k]);
@@ -895,17 +904,22 @@ async function tanApi(request, KV, q, J) {
   const now = jst(), T = (await KV.get(`tan:${now.ymd}`, "json")) || {}, Q = (await KV.get(`tsq:${now.ymd}`, "json")) || {};
   if (q.has("tanq")) return J({ ymd: now.ymd, list: Object.entries(Q).filter(([k, x]) => !T[k] && x.dl - now.min > 1).sort((a, b) => a[1].dl - b[1].dl).map(([k, x]) => ({ k, ven: VEN[+k.split("-")[0]], ...x })) });
   const k = q.get("tanm") || q.get("tanput") || ""; if (!/^\d{1,2}-\d{1,2}$/.test(k) || !Q[k]) return J({ error: "そのレースはありません" }, 404);
-  if (q.has("tanm")) { const a = await KV.get(`tsm:${now.ymd}:${k}`, "json"), b = await KV.get(`m1p:${now.ymd}:${k}`, "json"); return a && b ? J({ ...a, ...b }) : J({ error: "材料がありません" }, 404); }
+  if (q.has("tanm")) { const a = await KV.get(`tsm:${now.ymd}:${k}`, "json"), b = await KV.get(`m1p:${now.ymd}:${k}`, "json"); if (!a || !b) return J({ error: "材料がありません" }, 404);
+    let b8 = null; try { const P = parseBefore(b.choku), w = waterOf(b.choku), wi = /is-wind(\d{1,2})\b/.exec(b.choku); b8 = { ex: [1, 2, 3, 4, 5, 6].map(l => (P[l] || {}).exh ?? null), ws: w.wind, wv: w.wave, wi: wi ? +wi[1] : 0 }; } catch (e) {}   // 2026-12-31: 単勝(8年)用
+    return J({ ...a, ...b, b8 }); }
   if (request.method !== "POST") return J({ error: "POST で" }, 400);
   if (T[k]) return J({ ok: true, already: true }); if (now.min >= Q[k].dl) return J({ error: "締切を過ぎています" }, 400);
   const B = await request.json(), L = (Array.isArray(B.L) ? B.L : []).map(x => x.map(Number)).filter(x => x.length === 4 && x[0] >= 1 && x[0] <= 6 && x.every(v => v === v)).slice(0, 6);   // [号艇, 割安度, AIの1着率, オッズの見込み]
   const dlS = `${String(Math.floor(Q[k].dl / 60)).padStart(2, "0")}:${String(Q[k].dl % 60).padStart(2, "0")}`;
-  if (L.length) try { const [v, r] = k.split("-"), od = await Promise.race([getText(`https://www.boatrace.jp/owpc/pc/race/oddstf?rno=${r}&jcd=${v.padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index").then(parseTanOdds), new Promise(z => setTimeout(() => z(null), 6000))]);
-    if (od) for (const x of L) x[4] = od[x[0]] || null; } catch (e) {}   // x[4] = 判定したときの実際の単勝オッズ
-  T[k] = { L, at: now.hm, dl: dlS, mb: Q[k].mb }; await KV.put(`tan:${now.ymd}`, JSON.stringify(T), { expirationTtl: 60 * 86400 });   // 先に残してから通知する(二重に送らないため)
+  /* 2026-12-31: 単勝(8年)。[号艇, 見込み, 1着率, 勝ったときの払戻(倍), 実際のオッズ, AIの単勝と重なりなら1]。G が null なら計算できなかったレース */
+  const GG = Array.isArray(B.G) ? B.G.map(x => x.map(Number)).filter(x => x.length === 4 && x[0] >= 1 && x[0] <= 6 && x.every(v => v === v)).slice(0, 6).map(x => [...x, null, L.some(y => y[0] === x[0]) ? 1 : 0]) : null;
+  if (L.length || (GG && GG.length)) try { const [v, r] = k.split("-"), od = await Promise.race([getText(`https://www.boatrace.jp/owpc/pc/race/oddstf?rno=${r}&jcd=${v.padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index").then(parseTanOdds), new Promise(z => setTimeout(() => z(null), 6000))]);
+    if (od) { for (const x of L) x[4] = od[x[0]] || null; for (const x of GG || []) x[4] = od[x[0]] || null; } } catch (e) {}   // x[4] = 判定したときの実際の単勝オッズ
+  T[k] = { L, ...(GG ? { G: GG } : {}), at: now.hm, dl: dlS, mb: Q[k].mb }; await KV.put(`tan:${now.ymd}`, JSON.stringify(T), { expirationTtl: 60 * 86400 });   // 先に残してから通知する(二重に送らないため)
   let sent = null;
-  if (L.length) { const items = L.map(x => ({ cat: "単勝", line: `単勝 ${x[0]}号艇 ${x[4] ? `${x[4].toFixed(1)}倍 ${x[4] >= tanBe(x[2]) ? "◯" : "✕"}` : ""}分岐${tanBe(x[2]).toFixed(1)}倍(AI ${(x[2] * 100).toFixed(0)}%)` }));
-    const [v, r] = k.split("-"); sent = await sendPushRace(KV, `${VEN[+v]} ${r}R(締切${dlS})`, items, " ※試し中。分岐オッズ以上なら買い(◯)。締切までに大きく動くので直前に確認を", `tan-${k}`, `kyotei-analysis-desk.html?race=${k}`); }
+  if (L.length || (GG && GG.length)) { const items = L.map(x => ({ cat: "単勝", line: `単勝 ${x[0]}号艇 ${x[4] ? `${x[4].toFixed(1)}倍 ${x[4] >= tanBe(x[2]) ? "◯" : "✕"}` : ""}分岐${tanBe(x[2]).toFixed(1)}倍(AI ${(x[2] * 100).toFixed(0)}%)` }));
+    for (const x of GG || []) items.push({ cat: "単勝8", line: `単勝(8年) ${x[0]}号艇 ${x[4] ? `${x[4].toFixed(1)}倍 ` : ""}見込み${x[1].toFixed(2)}${x[5] ? "・AIの単勝と重なり◎" : ""}` });
+    const [v, r] = k.split("-"); sent = await sendPushRace(KV, `${VEN[+v]} ${r}R(締切${dlS})`, items, L.length ? " ※試し中。分岐オッズ以上なら買い(◯)。締切までに大きく動くので直前に確認を" : " ※試し中。1点300円くらいまで", `tan-${k}`, `kyotei-analysis-desk.html?race=${k}`); }
   if (L.length) { try { await twPush(KV, k, T[k], now); } catch (e) {} }   // 2026-12-30: 専用アプリの端末へ(失敗しても上の通知には影響しない)
   return J({ ok: true, n: L.length, sent });
 }
@@ -1064,7 +1078,7 @@ async function livePublic(env, cors, ymdQ) {
 async function api(request, env, u, cors) {
   const KV = store(env), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
-  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune", "archive", "tanq", "tanm", "tanput", "noted"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
+  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune", "archive", "tanq", "tanm", "tanput", "noted", "g8"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
   /* 2026-12-08: パソコンの見張り。?hb=1(POST, パソコン→中継の生存の合図と状態)、?pc=1(デスク→今の状態)、?cmd=restart(デスク→立ち上げ直しの指示)、?cmd=get(パソコン→指示の受け取り) */
@@ -1094,10 +1108,12 @@ async function api(request, env, u, cors) {
   if (q.has("mbox")) { try { return await mboxAdmin(request, KV, q, J); } catch (e) { return J({ error: "mbox: " + String(e && e.stack || e).slice(0, 400) }, 500); } }
   if (q.has("rc")) { const now = jst(), all = (await KV.get(`d:${now.ymd}:rc`, "json")) || {}; return J({ ymd: now.ymd, race: all[`${+q.get("v")}-${+q.get("r")}`] || null }); }
   if (q.has("pushtest")) return J(await sendPush(KV, "通知のテスト", "これが届けば、プッシュ通知は大丈夫です", "test"));
-  if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|rt|rc|desk|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
-    const body = await request.text(); JSON.parse(body); await KV.put(`d:${ymd}:${part}`, body, { expirationTtl: 3 * 86400 }); if (G.ymd === ymd) G.idx = null; return J({ ok: true, bytes: body.length }); }
+  if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|rt|rc|desk|g8|g8m[01]|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
+    const body = await request.text(); if (/^g8m/.test(part)) { await KV.put(`g8:${part.slice(2)}`, body); return J({ ok: true, bytes: body.length }); }   // 2026-12-31: 単勝(8年)のモデル(期限なし)
+    JSON.parse(body); await KV.put(`d:${ymd}:${part}`, body, { expirationTtl: 3 * 86400 }); if (G.ymd === ymd) G.idx = null; return J({ ok: true, bytes: body.length }); }
   /* 2026-12-15: スマホ版デスクのデータ(STADIUM・RATING・EDGE)。パソコンが毎朝 digest の part=desk で送り、GitHub Actions がここから読んでデスクに入れる */
   if (q.has("deskdata")) { const now = jst(); for (const ymd of [now.ymd, jst2ymd(-1)]) { const s = await KV.get(`d:${ymd}:desk`); if (s) return new Response(s, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } return J({ error: "まだありません" }, 404); }
+  if (q.has("g8")) { const m = /^m[01]$/.test(q.get("g8")) ? q.get("g8") : "", s = await KV.get(m ? `g8:${m}` : `d:${jst().ymd}:g8`); return s ? new Response(s, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }) : J({ error: "まだありません" }); }   // 2026-12-31: 単勝(8年)の材料とモデル(鍵つき)
   if (q.has("tanq") || q.has("tanm") || q.has("tanput")) return await tanApi(request, KV, q, J);
   /* 2026-12-28: note の有料記事に載ったレース。パソコンが更新し終えたら POST {k:["場-R",…]} で知らせる。ライブ画面の「noteで公開中」は、これが来てから出す */
   if (q.has("noted")) { if (request.method !== "POST") return J({ error: "POST で" }, 400); const now = jst(); let B = {}; try { B = await request.json(); } catch (e) {}
@@ -1125,7 +1141,8 @@ async function api(request, env, u, cors) {
     st.sim = (await KV.get(`sim:${ymd}`, "json")) || {};   // 2026-12-29: シミュの着順(12点)
     const LA = Object.entries((await KV.get("lead:all", "json")) || {}).sort(), la = i => LA.reduce((a, x) => a + x[1][i], 0), BA = Object.entries((await KV.get("sim12:all", "json")) || {}).sort(), ba = i => BA.reduce((a, x) => a + x[1][i], 0);   // 2026-12-29
     const AA = Object.entries((await KV.get("al:all", "json")) || {}).sort(), aS = {}; for (const [, S] of AA) for (const q in S) { const t = aS[q] ||= [0, 0, 0]; S[q].forEach((n, i) => { t[i] += n; }); }   // 2026-12-31: アラートの通算
-    return J({ ymd, now: now.hm, ...joinResults(st, R), al: alertRows(st, R), alAll: AA.length ? { from: `${+AA[0][0].slice(4, 6)}/${+AA[0][0].slice(6)}`, S: aS } : null, leadAll: LA.length ? { from: `${+LA[0][0].slice(4, 6)}/${+LA[0][0].slice(6)}`, n: la(0), hit: la(1), ret: la(2) } : null, battle: { day: simBattle(st.ref, st.sim, R), all: BA.length ? { from: `${+BA[0][0].slice(4, 6)}/${+BA[0][0].slice(6)}`, d: BA.length, r: ba(0), sim: { n: ba(1), rh: ba(2), ret: ba(3) }, ref: { n: ba(4), rh: ba(5), ret: ba(6) } } : null } }); }
+    const G8A = Object.entries((await KV.get("g8:all", "json")) || {}).sort();   // 2026-12-31
+    return J({ ymd, now: now.hm, ...joinResults(st, R), g8All: G8A.length ? { from: `${+G8A[0][0].slice(4, 6)}/${+G8A[0][0].slice(6)}`, d: G8A.length, q: G8A.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0]) } : null, al: alertRows(st, R), alAll: AA.length ? { from: `${+AA[0][0].slice(4, 6)}/${+AA[0][0].slice(6)}`, S: aS } : null, leadAll: LA.length ? { from: `${+LA[0][0].slice(4, 6)}/${+LA[0][0].slice(6)}`, n: la(0), hit: la(1), ret: la(2) } : null, battle: { day: simBattle(st.ref, st.sim, R), all: BA.length ? { from: `${+BA[0][0].slice(4, 6)}/${+BA[0][0].slice(6)}`, d: BA.length, r: ba(0), sim: { n: ba(1), rh: ba(2), ret: ba(3) }, ref: { n: ba(4), rh: ba(5), ret: ba(6) } } : null } }); }
   if (q.has("archive")) { const ymd = q.get("archive"); if (!/^\d{8}$/.test(ymd)) return J({ error: "日付は8けたで" }, 400);   // 2026-12-20: 残した1日分をそのまま返す
     const a = await KV.get(`arc:${ymd}`, "json"); return a ? J(a) : J({ error: "その日の記録はありません" }, 404); }
   return null;
