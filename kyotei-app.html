@@ -37,7 +37,7 @@ main{flex:1;min-height:0;position:relative}
 [hidden]{display:none!important}
 #desk{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--ink)}
 #desk.off{visibility:hidden;pointer-events:none;z-index:-1}
-nav{flex:none;display:grid;grid-template-columns:repeat(4,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:var(--sb)}
+nav{flex:none;display:grid;grid-template-columns:repeat(5,1fr);background:var(--panel);border-top:1px solid var(--line);padding-bottom:var(--sb)}
 nav button{min-height:54px;font-size:11px;color:var(--faint);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
 nav svg{width:24px;height:24px}
 nav button[aria-current=page]{color:var(--wake);font-weight:700}
@@ -100,6 +100,7 @@ table.t th{font-size:11px;font-weight:400;color:var(--faint);padding:4px 1px}tab
 #load .spin svg{width:34px;height:34px;color:var(--wake)}#load p{color:var(--sub);font-size:13px;max-width:320px}
 .nf{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;padding:11px 12px;width:100%;text-align:left;border-bottom:1px solid var(--line)}.nf:last-child{border:0}.nf:active{background:var(--panel2)}
 .nf .h{grid-column:1/-1;display:flex;gap:8px;align-items:center;font-size:14px}.nf .h b{font-size:15px}.nf .h .s{margin-left:auto;font-size:13px;color:var(--sub);white-space:nowrap}
+.alsum table{width:100%;font-size:13px;border-collapse:collapse}.alsum th,.alsum td{padding:7px 3px;border-bottom:1px solid var(--line);text-align:left}.alsum th{color:var(--sub);font-size:12px;font-weight:500}.alsum .hint{color:var(--sub);font-size:12px;margin-top:6px}.alsum .pos{color:var(--pos)}.alsum .neg{color:var(--neg,#ff8a8a)}
 .nf .h .s.hit{color:var(--pos);font-weight:700}.nf .h .s.pre{color:var(--gold)}
 .nf .l{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px 12px;font-size:13px;color:var(--sub);font-variant-numeric:tabular-nums}.nf .l span.miss{opacity:.5}.nf .l span.ok{color:var(--pos);font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.chips button{flex:none;min-height:40px;padding:0 12px;border-radius:19px;border:1px solid var(--line);font-size:13px;color:var(--sub)}.chips button[aria-pressed=true]{border-color:var(--wake);color:var(--text);background:var(--panel2);font-weight:700}
@@ -113,6 +114,7 @@ table.t th{font-size:11px;font-weight:400;color:var(--faint);padding:4px 1px}tab
 <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
 <symbol id="i-ref" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></symbol>
 <symbol id="i-race" viewBox="0 0 24 24"><path d="M3 15h18l-3 4H6zM7 15l3-6h5l2 6M3 22c2 0 2-1 4-1s2 1 4 1 2-1 4-1 2 1 4 1"/></symbol>
+<symbol id="i-al" viewBox="0 0 24 24"><path d="M12 4 3 19h18L12 4M12 10v4M12 16.5v.5"/></symbol>
 <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 10a6 6 0 0 1 12 0c0 5 2 6 2 7H4c0-1 2-2 2-7M10 20a2 2 0 0 0 4 0"/></symbol>
 <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6"/></symbol>
 <symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></symbol>
@@ -181,7 +183,7 @@ let P={p:"races"};
 function parse(){ const h=location.hash.replace(/^#\/?/,""), a=h.split("/"); let m;
   if(a[0]==="v"&&VEN[+a[1]]) return {p:"venue",v:+a[1]};
   if(a[0]==="r"&&(m=/^(\d{1,2})-(\d{1,2})$/.exec(a[1]||""))&&VEN[+m[1]]&&+m[2]>=1&&+m[2]<=12) return {p:"race",v:+m[1],r:+m[2],t:TABS.some(t=>t[0]===a[2])?a[2]:"yoso"};
-  if(["push","res","set"].includes(a[0])) return {p:a[0],s:a[1]||""};
+  if(["push","al","res","set"].includes(a[0])) return {p:a[0],s:a[1]||""};
   return {p:"races"}; }
 function go(h,rep){ const u="#/"+h; if(rep){ history.replaceState(null,"",u); route(); } else if(location.hash===u) route(); else location.hash=u; }
 function openParam(s){ const m=/^(\d{1,2})-(\d{1,2})$/.exec(s||""); if(m) go(`r/${+m[1]}-${+m[2]}/yoso`); }
@@ -210,7 +212,7 @@ function snap(k){ const A=W.__lastAuto||{}, ck=A.choku==="ok", ori=X("origData")
   SNAP={k,A,B,ck,scr:W.__scratched||[],odds:ood,T,wind:D.getElementById("windlabel").textContent,ws:num("wspd"),wv:num("wave"),we:val("weather"),stab:val("stab")==="1",ty:val("raceType"),at:hm(now())}; }
 
 /* ── 描く ── */
-const NAV=[["races","レース","i-race"],["push","通知","i-bell"],["res","成績","i-chart"],["set","設定","i-set"]];
+const NAV=[["races","レース","i-race"],["push","通知","i-bell"],["al","アラート","i-al"],["res","成績","i-chart"],["set","設定","i-set"]];
 $("nav").innerHTML=NAV.map(([p,t,i])=>`<button data-go="${p==="races"?"":p}" data-p="${p}"><svg><use href="#${i}"/></svg>${t}</button>`).join("");
 function head(t,s,b){ $("ttl").textContent=t; $("sub").innerHTML=s||""; $("back").hidden=!b; }
 let VMODE=ls.get("kyoteiAppList","v"), OH=1, OM="n", NCS=["★★","★","◎","基本","期待値","ガチ","単勝","万舟"], NC=(v=>new Set(Array.isArray(v)?v.filter(c=>NCS.includes(c)):v==="all"?[]:NCS.includes(v)?[v]:["★★","★","◎"]))(ls.get("kyoteiAppNc","top"));   /* 2026-12-29a: 通知の区分は複数選べる。空=全部 */
@@ -218,7 +220,7 @@ function empty(b,p,btn){ return `<div class="empty"><b>${b}</b>${p||""}${btn||""
 const KEYMSG=()=>empty("最初に中継の鍵を入れてください","今のデスクで使っているものと同じです。同じ端末・同じホーム画面のアイコンから開けば引き継がれます。",`<button class="btn p" data-go="set/proxy">鍵を入れる</button>`);
 function draw(){ const pg=P.p, nv=pg==="venue"||pg==="race"?"races":pg; document.querySelectorAll("#nav button").forEach(b=>b.dataset.p===nv?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"));
   $("rs").hidden=pg!=="race"; $("load").hidden=true; $("ref").hidden=pg==="set";
-  if(pg==="races") return dRaces(); if(pg==="venue") return dVenue(); if(pg==="race") return dRace(); if(pg==="push") return dPush();
+  if(pg==="races") return dRaces(); if(pg==="venue") return dVenue(); if(pg==="race") return dRace(); if(pg==="push") return dPush(); if(pg==="al") return dAlert();
   if(pg==="res"){ head("成績",RNOW?`${RNOW} 時点`:""); return deskView("res"); }
   if(P.s&&SHOW[P.s]){ head({push:"通知の設定",proxy:"中継のURLと鍵",hand:"手で入力・くわしい分析"}[P.s]||"設定","",1); return deskView(P.s); }
   dSet(); }
@@ -290,14 +292,23 @@ function dPush(){ head("通知",RNOW?`${RNOW} 時点・今日出た目`:"今日�
   const MR=ok("万舟")&&W&&W.manRank?W.manRank(ROWS):null, A=[...G.values()].sort((a,b)=>mins(b[0].dl)-mins(a[0].dl)||ORD.indexOf(a[0].cat)-ORD.indexOf(b[0].cat)), nm=now();
   V(`<div class="chips" role="group" aria-label="区分"><button data-act="nc" data-v="" aria-pressed="${!NC.size}">全部</button>${NCS.map(a=>`<button data-act="nc" data-v="${a}" aria-pressed="${NC.has(a)}">${CN[a]||a}</button>`).join("")}</div>`+(A.length?`<div class="rl">${A.slice(0,150).map(L=>{ const x=L[0], h=L.find(y=>y.res==="的中"), w=L.some(y=>y.res!=="的中"&&y.res!=="はずれ"), pre=w&&mins(x.dl)>nm;
     return `<button class="nf" data-go="r/${+x.v}-${+x.r}/${pre?"yoso":"kekka"}"><span class="h"><span class="tag${["★★","★","◎"].includes(x.cat)?" g":""}">${CN[x.cat]||x.cat}</span><b>${esc(VEN[+x.v])} ${+x.r}R</b><span class="s ${h?"hit":pre?"pre":""}">${h?`的中 ${(+h.pay).toLocaleString()}円`:pre?`${left(mins(x.dl))}`:w?"結果待ち":`はずれ${x.win?` ${esc(x.win)}`:""}${x.wp?` ${(+x.wp).toLocaleString()}円`:""}`}</span></span><span class="l">${L.slice().sort((a,b)=>a.c<b.c?-1:1).map(y=>`<span class="${y.res==="的中"?"ok":y.res==="はずれ"?"miss":""}">${MR&&MR.get(y)?`上位${MR.get(y)} `:""}${lapG(y)}${tk(y.c)} ${y.o?(+y.o).toFixed(1)+"倍":""}${y.be?` 分岐${(+y.be).toFixed(1)}倍${y.o?+y.o>=+y.be?" ◯":" ✕":""}`:""}</span>`).join("")}</span></button>`; }).join("")}</div>`:empty("まだありません","判定は締切の10分ほど前に出ます。"))); }
+/* 2026-12-31b: アラート。中身はデスクの alList・alSumHtml と同じもの */
+let AO=(v=>new Set(Array.isArray(v)?v:["S","A","注意"]))(ls.get("kyoteiAppAl",null));
+function dAlert(){ head("アラート",RNOW?`${RNOW} 時点・条件に合った艇`:"条件に合った艇"); if(ERR==="key") return V(KEYMSG());
+  const R=X("RES"); if(!R||!W.alList||String(R.ymd)!==ymd()) return V(empty(ERR?"読み込めませんでした":"読み込み中…",ERR?"右上の更新を押してください":""));
+  const N=X("AL_N"), L=W.alList(R,AO), ST={hit:"的中",miss:"はずれ",pre:"締切前",wait:"結果待ち"};
+  V(`<div class="chips" role="group" aria-label="ランク">${["S","A","B","注意"].map(k=>`<button data-act="al" data-v="${k}" aria-pressed="${AO.has(k)}">${k==="注意"?k:"ランク"+k}</button>`).join("")}</div>`
+   +(L.length?`<div class="rl">${L.slice(0,120).map(x=>{ const b=x.b[0], h=x.b.find(y=>y.st==="hit"), s=h||b; return `<button class="nf" data-go="r/${+x.v}-${+x.r}/${x.pre?"yoso":"kekka"}"><span class="h"><b>${esc(VEN[+x.v])} ${+x.r}R</b><span class="s ${h?"hit":x.pre?"pre":""}">${h?`的中 ${(+h.pay).toLocaleString()}円`:x.pre?left(mins(x.dl)):s?(s.st==="miss"?`はずれ${s.win?` 1着${esc(s.win)}`:""}${s.wp?` ${(+s.wp).toLocaleString()}円`:""}`:s.res==="結果なし"?s.res:ST[s.st]):esc(x.dl)}</span></span><span class="l">${x.b.map(y=>`<span style="width:100%" class="${y.st==="hit"?"ok":y.st==="miss"?"miss":""}">${tk(String(y.l))} <b>${y.t}</b> ${y.c.map(k=>N[k]+(k===1&&y.g?`(${(+y.g).toFixed(2)}秒)`:"")).join("・")}${y.also.length?` <b style="color:var(--gold)">${y.also.join("・")}も</b>`:""}</span>`).join("")}${x.w.map(w=>`<span style="width:100%">⚠️ ${esc(w)}</span>`).join("")}</span></button>`; }).join("")}</div>`:empty("まだありません","締切の10分ほど前に、条件に合った艇だけ出ます。"))
+   +`<div class="cd"><h2>アラートの成績</h2><div class="alsum">${W.alSumHtml(R)}</div></div><div class="cd"><h2>種類とランク</h2><p class="n">${W.alHelpHtml()}</p></div>`); }
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-31${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2026-12-31b${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
   if(a==="mode"){ VMODE=v; ls.set("kyoteiAppList",v); draw(); } else if(a==="om"){ OM=v; draw(); } else if(a==="oh"){ OH=+v; draw(); } else if(a==="nc"){ const x=(document.querySelector(".chips")||{}).scrollLeft||0; if(!v) NC.clear(); else { NC.has(v)?NC.delete(v):NC.add(v); if(NC.size===NCS.length) NC.clear(); } ls.set("kyoteiAppNc",[...NC]); draw(); const c=document.querySelector(".chips"); if(c) c.scrollLeft=x; }
+  else if(a==="al"){ AO.has(v)?AO.delete(v):AO.add(v); ls.set("kyoteiAppAl",[...AO]); draw(); }
   else if(a==="retry"){ if(!W) reDesk().catch(()=>{}); if(P.p==="race"){ LERR=""; openRace(P.v,P.r,true); } else { ERR=""; draw(); load(true).catch(x=>{ ERR=x.message; draw(); }); } }
   else if(a==="appmode"){ try{ const on=localStorage.getItem("kyoteiAppMode")==="1"; on?localStorage.removeItem("kyoteiAppMode"):localStorage.setItem("kyoteiAppMode","1"); }catch(x){} draw(); }
   else if(a==="old") location.href="kyotei-analysis-desk.html?desk=1"; });

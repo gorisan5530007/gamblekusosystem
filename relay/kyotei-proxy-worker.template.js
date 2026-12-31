@@ -91,7 +91,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2026-12-31a";   // 区分の中をフォーメーション順に
+const VER_STAR = "2026-12-31b";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -513,6 +513,34 @@ function lapGap(ori) {
   if (Math.max(...L) < 25) L = L.map(v => v * 2);
   const S = L.slice().sort((a, b) => a - b), g = Math.round((S[1] - S[0]) * 100); return L[1] === S[0] && g >= 50 ? g / 100 : 0;
 }
+/* 2026-12-31: アラート(目安。★★・★・◎などの判定・通知・ライブ・note・X には使わない)。根拠: プロジェクト「しくみ_デスクのアラート」
+   1=一周1位で2位に0.3秒以上 / 2=勝率・モーター・一周が全部1位 / 3=直近3走4.5着以下×勝率1-2位×一周1-2位 / 4=一周1位×展示ST5-6位 / 5=当地勝率1位×一周1位。9=1のうち0.5秒以上
+   ランク: S=1〜5が3つ以上重なる / A=0.5秒以上か2つ / B=1つ。nt・lc(全国・当地勝率)は 2027-01-01 の朝のデータから入る(無い日は 2・3・5 を出さない) */
+const WIND7 = new Set([2, 6, 8, 11, 14, 20, 21]);
+function alertsOf(x, ori, boats, w) {
+  const out = { b: [], w: [] }, LN = [1, 2, 3, 4, 5, 6]; if (x.e.length !== 6 || LN.some(l => !boats[l] || boats[l].exh === null || boats[l].exh === undefined)) return out;
+  const num = v => v === null || v === undefined || v === "" || !isFinite(+v) ? NaN : +v, E = {}; for (const b of x.e) E[b.lane] = b;
+  const rank = (A, hi) => A.some(v => !(v === v)) ? null : A.map(a => 1 + A.filter(b => hi ? b > a : b < a).length);
+  let L = LN.map(l => ori[l] ? num(ori[l][0]) : NaN); if (!L.every(v => v > 0)) L = LN.map(() => NaN); else if (Math.max(...L) < 25) L = L.map(v => v * 2);
+  const R = rank(L), S = L.slice().sort((a, b) => a - b), gap = R ? Math.round((S[1] - S[0]) * 100) : 0;
+  const xs = rank(LN.map(l => num(boats[l].ex_st))), pos = A => A.every(v => v > 0) ? A : A.map(() => NaN);
+  const nt = rank(pos(LN.map(l => num((E[l] || {}).nt))), 1), lc = rank(LN.map(l => num((E[l] || {}).lc)), 1), mo = rank(LN.map(l => num(((E[l] || {}).f || {}).m2)), 1);
+  if (R) for (const l of LN) { const i = l - 1, c = [];
+    if (R[i] === 1 && gap >= 30) c.push(1); if (R[i] === 1 && nt && mo && nt[i] === 1 && mo[i] === 1) c.push(2);
+    if (R[i] <= 2 && nt && nt[i] <= 2 && num(((E[l] || {}).f || {}).last3) >= 4.5) c.push(3);
+    if (R[i] === 1 && xs && xs[i] >= 5) c.push(4); if (R[i] === 1 && nt && lc && lc[i] === 1) c.push(5);
+    if (c.length) out.b.push([l, c.length >= 3 ? "S" : c.length === 2 || (c[0] === 1 && gap >= 50) ? "A" : "B", c, R[i] === 1 ? gap / 100 : 0]); }
+  const C = {}; LN.forEach(l => { C[boats[l].ex_course] = l; });
+  if (LN.every(c => C[c])) { const mt = [C[1], C[2]].filter(l => l >= 3); if (mt.length) out.w.push(["前付け", mt.join("・"), C[1] === 1 ? 1 : 0]);
+    for (const c of [4, 5, 6]) if (boats[C[c]].tilt >= 1.5) out.w.push(["チルト", String(C[c]), c, boats[C[c]].tilt]); }
+  LN.forEach(l => { if ((boats[l].parts || []).length) out.w.push(["部品", String(l), boats[l].parts.join("・")]); });
+  if (WIND7.has(+x.v) && w && w.wind !== null && w.wind >= 5) out.w.push(["強風", "", w.wind]);
+  return out;
+}
+function tanRes(x, l) { if (x && x.ver === 2) { if (!x.tan) return ["結果なし", 0, null, 0]; const h = x.tan.find(z => z[0] === String(l)); return [h ? "的中" : "はずれ", h ? h[1] : 0, x.tan.map(z => z[0]).join("・"), x.tan.length === 1 ? x.tan[0][1] : 0]; } return [x && x.none ? "結果なし" : "待ち", 0, null, 0]; }
+function alertRows(st, R) { const o = []; for (const k in (st.al || {})) { const f = st.al[k], [v, r] = k.split("-").map(Number);
+    o.push({ v, r, ven: VEN[v], dl: f.dl, at: f.at, w: f.w || [], b: (f.b || []).map(([l, t, c, g]) => { const [res, pay, win, wp] = tanRes(R[k], l); return { l, t, c, g, res, pay, win, wp }; }) }); } return o; }
+function alertSum(rows) { const S = {}; for (const x of rows) for (const b of x.b) { if (b.res !== "的中" && b.res !== "はずれ") continue; for (const k of [b.t, ...b.c.map(String)]) { const q = S[k] ||= [0, 0, 0]; q[0]++; q[1] += b.res === "的中" ? 1 : 0; q[2] += b.pay; } } return S; }
 /* 2号艇の単勝を100円。1レースの結果 [状態, 払戻, 勝った号艇] */
 function leadRes(x) {
   if (x && x.ver === 2) { if (!x.tan) return ["結果なし", 0, null]; const h = x.tan.find(z => z[0] === "2"), w = x.tan.map(z => z[0]).join("・"); return h ? ["的中", h[1], w] : ["はずれ", 0, w]; }
@@ -545,6 +573,7 @@ async function runOne(M, x, ymd, w20, dayBad) {
     const bad = new Set([...oddCombos(marketP(odds)), ...[...(dayBad || [])].filter(c => odds[c] > 0)]);
     const oddsJ = bad.size ? Object.fromEntries(Object.entries(odds).filter(([c]) => !bad.has(c))) : odds;
     const badS = bad.size ? `・異常オッズで除外 ${[...bad].join(" ")}` : "";
+    try { G.al = alertsOf(x, ori, boats, waterOf(beforeH)); } catch (e) { G.al = null; }
     let [res, why] = judge(M, x, oddsJ, boats, ori);
     if (res === null) return ["retry", `${nm}: ${why}`, null, refPick(marketP(odds), odds, "市場", bad)];
     const rf = refPick(G.jq || marketP(oddsJ), odds, "AI", bad);
@@ -611,7 +640,8 @@ async function resultsTick(KV, now) {
 async function archiveDay(KV, ymd, st, R) {
   if (!KV.sweep) return;
   const w20 = await KV.get(`w20:${ymd}`, "json");
-  await KV.put(`arc:${ymd}`, JSON.stringify({ ymd, at: Date.now(), star: VER_STAR, picks: st.picks || [], ref: st.ref || {}, res: R || {}, w20: w20 || null, lead: st.lead || {} }));
+  await KV.put(`arc:${ymd}`, JSON.stringify({ ymd, at: Date.now(), star: VER_STAR, picks: st.picks || [], ref: st.ref || {}, res: R || {}, w20: w20 || null, lead: st.lead || {}, al: st.al || {} }));
+  if (Object.keys(st.al || {}).length) { const A = (await KV.get("al:all", "json")) || {}; A[ymd] = alertSum(alertRows(st, R || {})); await KV.put("al:all", JSON.stringify(A)); }   // アラートの通算(日ごと)
   { const B = simBattle(st.ref, (await KV.get(`sim:${ymd}`, "json")) || {}, R); if (B.r) { const A = (await KV.get("sim12:all", "json")) || {}; A[ymd] = [B.r, B.sim.n, B.sim.rh, B.sim.ret, B.ref.n, B.ref.rh, B.ref.ret]; await KV.put("sim12:all", JSON.stringify(A)); } }   // 対決の通算(日ごと)
   if (Object.keys(st.lead || {}).length) { const A = (await KV.get("lead:all", "json")) || {}, L = Object.keys(st.lead).map(k => leadRes((R || {})[k])).filter(x => x[0] === "的中" || x[0] === "はずれ");   // 2リードの通算(日ごと)
     A[ymd] = [L.length, L.filter(x => x[0] === "的中").length, L.reduce((a, x) => a + x[1], 0)]; await KV.put("lead:all", JSON.stringify(A)); }
@@ -772,7 +802,7 @@ async function tick(env) {
     /* 2026-12-20: 今日すでに2レース以上で異常オッズとして外した目は、ほかのレースでも外す(同じ人が全レースで買っているため) */
     const dayBad = (() => { const n = {}; for (const f of Object.values(st.ref || {})) for (const t of f.odd || []) n[t[0]] = (n[t[0]] || 0) + 1; return new Set(Object.keys(n).filter(c => n[c] >= 6)); })();   /* 2026-12-21: 2レースでは、1-2-3・1-3-2 などふつうの人気の目が85日中34日で外れてしまう(9/20〜12/13 で確認)。6レース以上なら3日だけ(3-2-1・3-2-4 の大口) */
     G.lctx = { mb: Math.round(dl - now.min), tm: dl, w20: (G.w20 || {})[k] };   // 2026-12-26: 着地の予想オッズ用
-    G.lead = 0; let [s, msg, res, rf, pn] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k], dayBad); G.lctx = null; const lead = G.lead || 0;
+    G.lead = 0; G.al = null; let [s, msg, res, rf, pn] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k], dayBad); G.lctx = null; const lead = G.lead || 0, al = G.al;
     try { await G.moved(); } catch (e) {}
     if (q[2] - now.min > AT_EARLY) { st.log.push(`${now.hm} ${VEN[v]}${r}R: 締切が変わったので判定し直す`); continue; }   // 2026-12-27
     try { if (s === "done" || dl - now.min <= 8) await savePages(KV, now, v, r); } catch (e) {}
@@ -785,6 +815,7 @@ async function tick(env) {
     if (s === "done" || G.tries[tk] >= 8 || last) {
       st.done[k] = 2; changed = true;
       if (lead) (st.lead ||= {})[k] = { g: lead, at: now.hm, dl: dlS };   // 2026-12-29: 2号艇の一周リード
+      if (al && (al.b.length || al.w.length)) (st.al ||= {})[k] = { ...al, at: now.hm, dl: dlS };   // 2026-12-31: アラート
       /* 2026-12-19: 参考買い目(全レース)。オッズが取れていなければここで1回だけ取る */
       st.ref = st.ref || {};
       if (!st.ref[k]) { if (!rf) { try { const od = parseOdds(await getText(`https://www.boatrace.jp/owpc/pc/race/odds3t?rno=${r}&jcd=${String(v).padStart(2, "0")}&hd=${now.ymd}`, "https://www.boatrace.jp/owpc/pc/race/index")); if (od) rf = refPick(marketP(od), od, "市場"); } catch (e) {} }
@@ -1089,11 +1120,12 @@ async function api(request, env, u, cors) {
   if (q.has("tick")) return J({ r: await tick(env) });
   if (q.has("results")) { const now = jst(), ymd = /^\d{8}$/.test(q.get("results")) ? q.get("results") : now.ymd;
     let st = (await KV.get(`st:${ymd}`, "json")) || { picks: [] }, R = (await KV.get(`res:${ymd}`, "json")) || {};
-    if (!st.picks || !st.picks.length) { const a = await KV.get(`arc:${ymd}`, "json"); if (a) { st = { picks: a.picks || [], ref: a.ref || {}, lead: a.lead || {} }; R = a.res || R; } }   // 2026-12-20: 消えた日は残した記録から
+    if (!st.picks || !st.picks.length) { const a = await KV.get(`arc:${ymd}`, "json"); if (a) { st = { picks: a.picks || [], ref: a.ref || {}, lead: a.lead || {}, al: a.al || {} }; R = a.res || R; } }   // 2026-12-20: 消えた日は残した記録から
     st.tan = (await KV.get(`tan:${ymd}`, "json")) || {};
     st.sim = (await KV.get(`sim:${ymd}`, "json")) || {};   // 2026-12-29: シミュの着順(12点)
     const LA = Object.entries((await KV.get("lead:all", "json")) || {}).sort(), la = i => LA.reduce((a, x) => a + x[1][i], 0), BA = Object.entries((await KV.get("sim12:all", "json")) || {}).sort(), ba = i => BA.reduce((a, x) => a + x[1][i], 0);   // 2026-12-29
-    return J({ ymd, now: now.hm, ...joinResults(st, R), leadAll: LA.length ? { from: `${+LA[0][0].slice(4, 6)}/${+LA[0][0].slice(6)}`, n: la(0), hit: la(1), ret: la(2) } : null, battle: { day: simBattle(st.ref, st.sim, R), all: BA.length ? { from: `${+BA[0][0].slice(4, 6)}/${+BA[0][0].slice(6)}`, d: BA.length, r: ba(0), sim: { n: ba(1), rh: ba(2), ret: ba(3) }, ref: { n: ba(4), rh: ba(5), ret: ba(6) } } : null } }); }
+    const AA = Object.entries((await KV.get("al:all", "json")) || {}).sort(), aS = {}; for (const [, S] of AA) for (const q in S) { const t = aS[q] ||= [0, 0, 0]; S[q].forEach((n, i) => { t[i] += n; }); }   // 2026-12-31: アラートの通算
+    return J({ ymd, now: now.hm, ...joinResults(st, R), al: alertRows(st, R), alAll: AA.length ? { from: `${+AA[0][0].slice(4, 6)}/${+AA[0][0].slice(6)}`, S: aS } : null, leadAll: LA.length ? { from: `${+LA[0][0].slice(4, 6)}/${+LA[0][0].slice(6)}`, n: la(0), hit: la(1), ret: la(2) } : null, battle: { day: simBattle(st.ref, st.sim, R), all: BA.length ? { from: `${+BA[0][0].slice(4, 6)}/${+BA[0][0].slice(6)}`, d: BA.length, r: ba(0), sim: { n: ba(1), rh: ba(2), ret: ba(3) }, ref: { n: ba(4), rh: ba(5), ret: ba(6) } } : null } }); }
   if (q.has("archive")) { const ymd = q.get("archive"); if (!/^\d{8}$/.test(ymd)) return J({ error: "日付は8けたで" }, 400);   // 2026-12-20: 残した1日分をそのまま返す
     const a = await KV.get(`arc:${ymd}`, "json"); return a ? J(a) : J({ error: "その日の記録はありません" }, 404); }
   return null;
