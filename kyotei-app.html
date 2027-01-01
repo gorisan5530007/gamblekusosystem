@@ -180,7 +180,7 @@ const info=(v,r)=>IDX[`${v}-${r}`]||{c:{},win:null,hit:new Set()};
 const tags=(o,all)=>ORD.filter(c=>o.c[c]&&(all||c!=="万舟")).map(c=>`<span class="tag${o.hit.has(c)?" h":["★★","★","◎"].includes(c)?" g":""}">${c==="ガチ"?"ガチガチ":c==="単勝8"?"単勝(8年)":c==="複勝8"?"複勝(8年)":c}${o.hit.has(c)?" 的中":""}</span>`).join("");
 
 /* ── 画面の切り替え(#…) ── */
-const TABS=[["yoso","予想"],["shusso","出走表"],["choku","直前"],["tenji","展示"],["odds","オッズ"],["simu","シミュ"],["kekka","結果"],["data","データ"]];
+const TABS=[["yoso","予想"],["shusso","出走表"],["choku","直前"],["tenji","展示"],["ugoki","動き"],["odds","オッズ"],["simu","シミュ"],["kekka","結果"],["data","データ"]];
 let P={p:"races"};
 function parse(){ const h=location.hash.replace(/^#\/?/,""), a=h.split("/"); let m;
   if(a[0]==="v"&&VEN[+a[1]]) return {p:"venue",v:+a[1]};
@@ -282,7 +282,7 @@ function dRace(){ const {v,r,t}=P, k=`${v}-${r}`, L=RACES.filter(x=>x.v===v), x=
   if(LERR&&!LD.busy&&!rdy){ if(LERR==="key") return V(KEYMSG()); face(null); $("view").hidden=true; return fail(LERR); }
   if(!rdy){ face(null); $("view").hidden=true; return loading(`${VEN[v]} ${r}Rを取得しています`,"出走表・直前情報・オッズ・オリジナル展示"); }
   if(t==="yoso"||t==="simu"||t==="data"){ if(t==="simu"&&!SNAP.ck) return V(empty("まだシミュは動かせません","直前情報(展示)が出ると動きます。")); if(t==="yoso") refBox(v,r,x); return face(t); }
-  ({shusso:dShusso,choku:dChoku,tenji:dTenji,odds:dOdds})[t](); }
+  ({shusso:dShusso,choku:dChoku,tenji:dTenji,ugoki:dUgoki,odds:dOdds})[t](); }
 const best=(a,hi)=>{ const b=a.filter(x=>x!=null&&isFinite(x)); return b.length?(hi?Math.max(...b):Math.min(...b)):null; }, fx=(x,n)=>x==null||!isFinite(x)?"—":x.toFixed(n);
 const live=()=>SNAP.B.filter(b=>!SNAP.scr.includes(b.i)), sline=b=>SNAP.scr.includes(b.i)?'<span class="fl">欠場</span>':"";
 function dShusso(){ const B=live(), M={nat:best(B.map(b=>b.nat),1),loc:best(B.map(b=>b.loc),1),mot:best(B.map(b=>b.mot),1),bot:best(B.map(b=>b.bot),1),st:best(B.map(b=>b.st))};
@@ -354,10 +354,32 @@ function dTenji(){ const {v,r}=P, S=SNAP, x=RACES.find(y=>y.v===v&&y.r===r), e=T
   <p class="n">${has?"枠だけの印は、数字からの自動です(行き足=直線、ターンの押し=まわり足と一周。1〜2位○・3〜4位△・5〜6位×)。":"自動の印は、オリジナル展示がそろうと付きます。"}ピット離れは数字が無いので、自分の目で付けてください。</p><p class="n"><b style="color:var(--gold)">◎</b> 両方○: 過去の1着 1号艇61%・2号艇20%・3号艇19%(単勝93・88・80%)。<br><b style="color:var(--neg)">消</b> 両方×: 1着6%・3着内31%で、オッズの見込みより少ない(単勝49%)。</p><p class="n">自分の目で見て違うと思ったら押してください。押すたびに ○ → △ → × → 自動に戻る。塗られた印が自分の印です。成績に数えるのは、締切までに付けた自分の印だけです。${late?"<b>このレースは締切を過ぎているので、付けても数えません。</b>":""}</p></div>
   <div class="cd"><h2>数字で比べる</h2>${S.ck?`<table class="t"><tr><th></th>${C.map(c=>`<th>${c[1]}</th>`).join("")}<th>チルト</th><th>展示ST</th></tr>${S.B.map(b=>S.scr.includes(b.i)?"":`<tr><td><i class="bn b${b.i}" style="font-style:normal">${b.i}</i></td>${C.map(c=>`<td class="${b[c[0]]!=null&&b[c[0]]===M[c[0]]?"top":""}">${fx(b[c[0]],c[2])}</td>`).join("")}<td class="${b.tilt>=1?"top":""}">${b.tilt==null?"—":(b.tilt>0?"+":"")+b.tilt.toFixed(1)}</td><td>${b.est==null?"—":b.est<0?"F"+Math.abs(b.est).toFixed(2).slice(1):b.est.toFixed(2).slice(1)}</td></tr>`).join("")}</table>`:`<p class="n">直前情報はまだ出ていません。展示が終わったら、右上の更新を押してください。</p>`}</div>
   <div class="cd"><h2>印の成績</h2>${Q.R?`<table class="t"><tr><th>印</th><th>艇</th><th>1着<br>見込み→実際</th><th>3着内<br>見込み→実際</th></tr>${TJI.map((t,i)=>[1,2,3].map(q=>{ const a=Q.A[i][q]; return a.n?`<tr><td style="text-align:left">${t} ${TJM[q]}</td><td>${a.n}</td><td>${pc(a.pw,a.n)}→<b>${pc(a.w,a.n)}</b></td><td>${pc(a.pt,a.n)}→<b>${pc(a.t,a.n)}</b></td></tr>`:""; }).join("")).join("")}</table>`:`<p class="n">まだ結果がありません。</p>`}<p class="n">印を付けた ${Q.all}レース・結果あり ${Q.R}レース。見込みは、印を付けたときのオッズから。○の「実際」が見込みより高ければ、その見方はオッズに入っていない材料です。100レースほどまでは目安だけにしてください。</p><button class="btn" data-act="tjcopy">記録をコピー(控え)</button><p class="n">記録はこの端末だけに残ります。</p></div>`); }
+/* 2027-01-01d: 動き。選手がそのコースに入ったとき、各コースがどう勝ったか(2022年〜)から、本人の攻め方・外の艇への影響・攻めの想定を出す。
+   根拠と当たり具合: プロジェクト「検証_コース別全艇成績から選手の動きを読む」。オッズより得になる材料ではないので、判定・買い目には使わない */
+let MV=null, MVE="", UGO=new Set();
+async function mvLoad(){ if(MV||MVE==="…") return; MVE="…"; try{ const q=await fetch("assets/course_moves.json"); if(!q.ok) throw 0; MV=await q.json(); MVE=""; }catch(e){ MVE="x"; } if(P.p==="race"&&P.t==="ugoki") draw(true); }
+const MV2={"2差し":[1,3],"2まくり":[3,4],"3差し":[2,1],"3まくり":[4,1],"3まくり差し":[1,2],"4差し":[1,2],"4まくり":[5,1],"4まくり差し":[1,3],"5差し":[1,2],"5まくり":[1,2],"5まくり差し":[1,4],"6差し":[1,2],"6まくり":[1,2],"6まくり差し":[1,5]};
+function mvCalc(C){ /* C[c]=そのコースの艇 */ const F=MV.forms, av=MV.av, rec=c=>{ const a=C[c]&&MV.r[String(C[c].reg)]; return a&&a[c-1]?a[c-1]:null; }, S=MV.S0;
+  const sh=(c,i)=>{ const a=rec(c), n=a?a[0]:0; return ((a?a[19+i]:0)+S*av[i])/(n+S)/av[i]; };
+  const u=F.map(([c],i)=>{ let x=MV.a[i]; for(let k=1;k<=6;k++){ const l=Math.log(sh(k,i)); x+=l*(i===0?(k===1?MV.b[0]:MV.b[3]):k===c?MV.b[0]:k===1?MV.b[1]:k===c-1?MV.b[2]:MV.b[3]); } return Math.exp(x); });
+  const T=u.slice(1).reduce((a,b)=>a+b,0), A=av.slice(1).reduce((a,b)=>a+b,0); return {rec,sh,top:F.map(([c,k],i)=>({c,k,i,p:u[i]/T,a:av[i]/A})).slice(1).sort((a,b)=>b.p-a.p).slice(0,3)}; }
+function mvWords(c,K){ const a=K.rec(c), F=MV.forms, ix=(q,k)=>F.findIndex(f=>f[0]===q&&f[1]===k), W=[]; if(!a||!a[0]) return ["このコースの成績がまだありません"];
+  const big=x=>x>=1.6?"かなり多い":x>=1.3?"多め":x<=.7?"少なめ":"";
+  if(c===1){ const q=K.sh(1,0)*MV.av[0]; W.push(`逃げ <b>${Math.round(q*100)}%</b>(平均${Math.round(MV.av[0]*100)}%)`); const L=F.map(([d,k],i)=>({d,k,i,x:K.sh(1,i)})).filter(o=>o.i&&MV.av[o.i]>=.025&&o.x>=1.25).sort((p,q)=>q.x-p.x).slice(0,2); L.forEach(o=>W.push(`${o.d}コースの${o.k}に負けやすい`)); }
+  else { ["差し","まくり","まくり差し"].forEach(k=>{ const i=ix(c,k); if(i<0||MV.av[i]<.012) return; const t=big(K.sh(c,i)); if(t) W.push(`<b>${k}</b>が${t}`); });
+    (c===2?[[3,"まくり"],[3,"まくり差し"]]:c===3?[[4,"まくり"]]:[]).forEach(([d,k])=>{ const x=K.sh(c,ix(d,k)); if(x>=1.25) W.push(`外の${d}コースの<b>${k}</b>が出やすい`); else if(x<=.75) W.push(`外の${d}コースの${k}は出にくい`); });
+    if(!W.length) W.push("目立つ偏りなし(平均なみ)"); }
+  return W; }
+function dUgoki(){ if(!MV){ mvLoad(); return MVE==="x"?V(empty("読み込めませんでした","右上の更新を押してください。",(MVE="",""))):loading("選手の動きのデータを読んでいます",""); }
+  const S=SNAP, B=live(), ck=S.ck&&B.length===6&&new Set(B.map(b=>b.crs)).size===6&&B.every(b=>b.crs>=1&&b.crs<=6), C={}; B.forEach(b=>{ C[ck?b.crs:b.i]=b; });
+  const bn=b=>`<i class="bn b${b.i}" style="font-style:normal;display:inline-grid">${b.i}</i>`, mov=ck&&B.some(b=>b.crs!==b.i), K=mvCalc(C), six=B.length===6;
+  const tb=(c,a)=>`<table class="t" style="margin-top:6px"><tr><th>コース</th><th>1着</th><th>2着</th><th>3着</th></tr>${[1,2,3,4,5,6].map(q=>`<tr${q===c?' style="font-weight:700"':""}><td>${q}${q===c?"(本人)":C[q]?"":""}</td>${[0,1,2].map(j=>{ const x=a[1+(q-1)*3+j]/a[0], m=MV.avp[(q-1)*3+j]; return `<td class="${a[0]>=30&&x>=m*1.25&&x-m>=.02?"top":""}">${(x*100).toFixed(1)}%<small style="display:block;color:var(--faint)">平均${Math.round(m*100)}</small></td>`; }).join("")}</tr>`).join("")}</table><p class="n">${C[c].name?esc(C[c].name)+"が":""}${c}コースに入った${a[0]}走で、各コースが何着だったか(${MV.from_.replace("-","/")}〜${MV.to.slice(0,7).replace("-","/")})。黄色は平均の1.25倍以上。</p>`;
+  V(`<div class="cd"><h2>攻めの想定</h2>${six?`<p class="n" style="margin-top:0">1号艇が逃げないとき(ふだん約45%)に多い形です。</p>${K.top.map((o,n)=>{ const b=C[o.c], z=(MV2[o.c+o.k]||[]).filter(q=>C[q]).map(q=>bn(C[q])).join(" "); return `<div class="bt"><span class="bn b${b.i}">${b.i}</span><div><div class="nm">${o.k}<small>${o.c}コース・${Math.round(o.p*100)}%(平均${Math.round(o.a*100)}%)</small></div>${z?`<div style="font-size:13px;color:var(--sub);margin-top:3px">決まると2着は ${z} が多い</div>`:""}</div></div>`; }).join("")}<p class="n">選手の過去の勝ち方だけから出しています。モーター・展示・オッズは入っていません。逃げなかったレースで、一番上の形が当たるのは4回に1回くらい、3つのどれかが当たるのは6割弱です。</p>`:`<p class="n">欠場がいるレースでは出しません。</p>`}</div>
+  <div class="cd"><h2>艇ごとの動き${mov?"(展示の進入)":ck?"":"(枠なり)"}</h2>${[1,2,3,4,5,6].filter(c=>C[c]).map(c=>{ const b=C[c], a=K.rec(c), n=a?a[0]:0, op=UGO.has(c); return `<div class="bt"><span class="bn b${b.i}">${b.i}</span><div><div class="nm">${esc(b.name||"—")}<small>${c}コース・${n}走${n<30?' <span class="fl">少ないので参考</span>':""}</small></div><div style="font-size:14px;line-height:1.6;margin-top:3px">${mvWords(c,K).join("・")}</div>${n?`<button class="btn" style="min-height:44px;margin-top:6px" data-act="ug" data-c="${c}" aria-expanded="${op}">${op?"表を閉じる":"コース別の成績を見る"}</button>${op?tb(c,a):""}`:""}</div></div>`; }).join("")}<p class="n">走った回数が少ない人は、平均に寄せて見ています。動きを読むための目安で、買えば得になる材料ではありません。</p></div>`); }
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-01c${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-01d${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; if(SKIP&&b.closest("#view")){ SKIP=0; return; } SKIP=0; ACT=1; setTimeout(()=>{ ACT=0; },0); const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
@@ -365,7 +387,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data
   else if(a==="al"){ AO.has(v)?AO.delete(v):AO.add(v); ls.set("kyoteiAppAl",[...AO]); draw(); }
   else if(a==="retry"){ if(!W) reDesk().catch(()=>{}); if(P.p==="race"){ LERR=""; openRace(P.v,P.r,true); } else { ERR=""; draw(); load(true).catch(x=>{ ERR=x.message; draw(); }); } }
   else if(a==="appmode"){ try{ const on=localStorage.getItem("kyoteiAppMode")==="1"; on?localStorage.removeItem("kyoteiAppMode"):localStorage.setItem("kyoteiAppMode","1"); }catch(x){} draw(); }
-  else if(a==="tj") tjMark(+b.dataset.b,+b.dataset.i); else if(a==="tjcopy") tjCopy(b);
+  else if(a==="tj") tjMark(+b.dataset.b,+b.dataset.i); else if(a==="tjcopy") tjCopy(b); else if(a==="ug"){ const c=+b.dataset.c; UGO.has(c)?UGO.delete(c):UGO.add(c); draw(true); }
   else if(a==="old") location.href="kyotei-analysis-desk.html?desk=1"; });
 $("back").onclick=()=>{ if(P.p==="race") go(`v/${P.v}`,1); else if(P.p==="venue") go("",1); else go("set",1); };
 $("ref").onclick=()=>{ if(P.p==="race"&&P.t!=="kekka"){ if(!LD.busy) openRace(P.v,P.r,true); } else load(true).catch(e=>{ ERR=e.message; draw(); }); };
