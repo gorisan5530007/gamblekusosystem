@@ -91,7 +91,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2027-01-01a";   // 区分の中をフォーメーション順に
+const VER_STAR = "2027-01-01b";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -835,7 +835,7 @@ async function tick(env) {
     G.lead = 0; G.al = null; let [s, msg, res, rf, pn] = await runOne(idx.M, x, now.ymd, (G.w20 || {})[k], dayBad); G.lctx = null; const lead = G.lead || 0, al = G.al;
     try { await G.moved(); } catch (e) {}
     if (q[2] - now.min > AT_EARLY) { st.log.push(`${now.hm} ${VEN[v]}${r}R: 締切が変わったので判定し直す`); continue; }   // 2026-12-27
-    try { if (s === "done" || dl - now.min <= 8) await savePages(KV, now, v, r); } catch (e) {}
+    try { if (s === "done" || dl - now.min <= AT_EARLY) await savePages(KV, now, v, r); } catch (e) {}
     if (s === "done" && res && sg === 0) { try { await tanSave(KV, now, k, dl); } catch (e) {} }   // 2026-12-28: AIの単勝の材料
     if (ea && !(s === "done" && res)) continue;   // 2026-12-16: 早めの試しでそろっていなければ、10分前まで何もしない(回数にも数えない)
     /* 2026-12-06: 2回目(5分前)に初めて出る万舟狙いは成績が悪い(検証73%)ので出さない */
@@ -1109,7 +1109,8 @@ async function livePublic(env, cors, ymdQ) {
   try { const N = (await KV.get(`noted:${now.ymd}`, "json")) || {}; for (const p of out) if ((p.paid || []).length) p.noted = N[`${p.v}-${p.r}`] || null; } catch (e) {}   // 2026-12-28: note に載せ終えた時刻
   out.sort((a, b) => (a.dl < b.dl ? 1 : a.dl > b.dl ? -1 : 0));
   let mon = null; if (now.ymd === jst().ymd) { try { const M = await KV.get(`mon:${now.ymd.slice(0, 6)}`, "json"); if (M && M.sum && !M.g2) delete M.sum["ガチ"]; mon = { sum: (M && M.sum) || {}, miss: M ? Object.keys(M.days).filter(y => !M.days[y]) : [] }; } catch (e) {} }
-  const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum, mon });
+  const sims = {}; { const S = (await KV.get(`sim:${now.ymd}`, "json")) || {}; for (const k in S) sims[k] = { f: S[k].c, at: S[k].at }; }   // 2027-01-01: 判定を待たずに X のシミュ12点で使う
+  const body = JSON.stringify({ ymd: now.ymd, now: now.hm, nowMin: now.min, races, picks: out, sum, mon, sims });
   await cache.put(ckey, new Response(body, { headers: { "Content-Type": "application/json", "Cache-Control": "max-age=20" } }));
   return new Response(body, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
 }

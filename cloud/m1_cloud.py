@@ -52,7 +52,7 @@ REC_JS = r"""async (p) => {
   const W = f.contentWindow;
   W.postMessage({ type: "kyotei1m", prog, choku, odds: "", venue: p.ven, rno: String(p.r), date, night: ["桐生", "蒲郡", "住之江", "丸亀", "下関", "若松", "大村"].includes(p.ven) }, "*");
   let ok = false; for (let i = 0; i < 120 && !ok; i++) { await new Promise(r => setTimeout(r, 250)); try { const S = W.eval("SIM"); ok = !!(S && S.boats && S.boats.length && W.document.getElementById("sim")); } catch (e) {} }
-  if (!ok) throw new Error("no sim");
+  if (!ok) { let why = ""; try { why = W.eval(`JSON.stringify({sim: typeof SIM === "undefined" ? "none" : SIM === null ? "null" : Object.keys(SIM).length, t: document.body.innerText.replace(/\\s+/g, " ").slice(0, 400)})`); } catch (e) { why = String(e); } throw new Error("no sim " + why); }   // 2027-01-01: 理由も記録に残す
   const cv = W.document.getElementById("sim");
   W.document.documentElement.style.background = "#0b1220";
   cv.style.cssText = "position:fixed;left:109px;top:56px;width:1062px;height:664px;z-index:99999;background:#0b1220";
@@ -256,7 +256,7 @@ def main():
                 have = {f"{q['v']}-{q['r']}" for q in todo}
                 for q in L.get("races") or []:
                     vr = f"{q['v']}-{q['r']}"
-                    if vr not in done and vr not in have and q.get("dl") and 2 <= tomin(q["dl"]) - nm <= 9: todo.append({"v": q["v"], "r": q["r"], "ven": q.get("ven", ""), "dl": q["dl"]})
+                    if vr not in done and vr not in have and q.get("dl") and 2 <= tomin(q["dl"]) - nm <= 13: todo.append({"v": q["v"], "r": q["r"], "ven": q.get("ven", ""), "dl": q["dl"]})
                 todo = [q for q in todo if nxt.get(f"{q['v']}-{q['r']}", 0) <= time.time()]
                 todo.sort(key=lambda q: tomin(q["dl"]))
             for p in todo[:1]:
@@ -273,7 +273,7 @@ def main():
                     fails[vr] = fails.get(vr, 0) + 1
                     nxt[vr] = time.time() + 40   # 2026-12-27: すぐやり直しても同じ理由で断られるので、少しおく
                     if fails[vr] >= 4: done.add(vr)   # 4回だめなら、あきらめて次へ
-                    print(now().strftime("%H:%M:%S"), f"{vr} できず({fails[vr]}回目):", str(e)[:200], flush=True)
+                    print(now().strftime("%H:%M:%S"), f"{vr} できず({fails[vr]}回目):", str(e)[:700], flush=True)
                     try: page.close()
                     except Exception: pass
                     page = br.new_page(viewport={"width": 1280, "height": 720})
