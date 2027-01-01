@@ -91,7 +91,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2027-01-01c";   // 区分の中をフォーメーション順に
+const VER_STAR = "2027-01-01d";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -504,7 +504,15 @@ function refPick(P0, odds, src, bad0) {
   /* 2026-12-27: 参考に、期待値(AIの確率×オッズ)の高い目(50倍以下)。_j はシミュ1点の期待値を出すための全部の目の [オッズ, 確率](st には残さない) */
   const e = src === "AI" ? cs.filter(c => odds[c] <= 50).sort((a, b) => P[b] * odds[b] - P[a] * odds[a]).slice(0, 8).map(c => [c, odds[c], +(P[c] * odds[c]).toFixed(2)]) : [];
   const _j = src === "AI" ? Object.fromEntries(Object.keys(P).filter(c => odds[c] > 0).map(c => [c, [odds[c], +P[c].toFixed(5)]])) : null;
-  return { h: h.map(f), o: o.map(f), n: n.map(f), e, _j, src, odd: odd.filter(c => odds[c] > 0).map(f) };
+  return { h: h.map(f), o: o.map(f), n: n.map(f), e, _j, ...whyOf(P), src, odd: odd.filter(c => odds[c] > 0).map(f) };
+}
+/* 2027-01-01: ライブの「買い目の理由」。艇ごとの1着の見込み(%)と、本命が勝ったときの2着(%)。締切11分前の確率は控えめに出る(45%→実際52%)ので、1着だけ1.28乗で直す
+   (9/19〜12/13 の6,137レースの前半で決め、後半で確認: 55→56、65→67、85→85)。判定・買い目には使わない */
+function whyOf(P) {
+  const w = [0, 0, 0, 0, 0, 0]; let T = 0; for (const c in P) { w[+c[0] - 1] += P[c]; T += P[c]; } if (!(T > 0)) return {};
+  const g = w.map(x => Math.pow(x / T, 1.28)), G1 = g.reduce((a, b) => a + b, 0), W = g.map(x => Math.round(x / G1 * 1000) / 10), h = W.indexOf(Math.max(...W)) + 1;
+  const s = [0, 0, 0, 0, 0, 0]; for (const c in P) if (+c[0] === h) s[+c[2] - 1] += P[c];
+  return { w: W, s: s.map((x, i) => [i + 1, Math.round(x / (w[h - 1] || 1) * 100)]).filter(x => x[1] > 0).sort((a, b) => b[1] - a[1]).slice(0, 3) };
 }
 function marketP(odds) { const P = {}; let T = 0; for (const c in odds) if (odds[c] > 0) { P[c] = 1 / odds[c]; T += P[c]; } for (const c in P) P[c] /= T; return P; }
 /* 2026-12-29: 一周タイムで2号艇が2位を0.5秒以上離した(試しの記録。判定・通知・ライブ・note・X には使わない)。桐生は半周なので2倍。デスクの gapMarks と同じ。離した秒数、なければ 0 */
@@ -1074,7 +1082,7 @@ function liveDay(now, races, st, R, SIM) {
     byK[k] = { v, r, ven: VEN[v], dl: rc ? rc.dl : "", at: REF[k].at, paid: [], free: [], win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit: null }; out.push(byK[k]); }
   for (const k in REF) { const o = byK[k], x = R[k], f = REF[k], hitOf = c => x && x.c ? (x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0) : null;
     const mk = (lab, L) => L.map(([c, od]) => { const p = hitOf(c); const S = sum[lab] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (p !== null) { S.n++; S.inv += 100; S.ret += p; if (p > 0) S.hit++; } return { c, o: od, hit: p === null ? null : p > 0, pay: p || 0 }; });
-    o.ref = { src: f.src, ...(f.sh ? { sh: 1 } : {}), h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n), odd: (f.odd || []).map(t => t[0]) };
+    o.ref = { src: f.src, ...(f.w ? { w: f.w, s: f.s } : {}), ...(f.sh ? { sh: 1 } : {}), h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n), odd: (f.odd || []).map(t => t[0]) };
     /* 2026-12-27: 期待値の高い目(参考)。有料の目は外す。成績は、いちばん高い1点だけを「期待1位」として数える */
     const ex = (f.e || []).filter(([c]) => !(PC[k] && PC[k].has(c))).slice(0, 3).map(([c, od, ev]) => { const p = hitOf(c); return { c, o: od, ev, hit: p === null ? null : p > 0, pay: p || 0 }; });
     o.ref.e = ex; if (ex.length) { const S = sum["期待1位"] ||= { n: 0, hit: 0, inv: 0, ret: 0 }, t = ex[0]; if (t.hit !== null) { S.n++; S.inv += 100; S.ret += t.pay; if (t.hit) S.hit++; } } }

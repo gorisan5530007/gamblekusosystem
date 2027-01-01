@@ -115,6 +115,7 @@ html.tate{background:#070c17;min-height:100%}html.tate,html.tate body{width:720p
 .tate #side .boat{width:29px!important;height:29px!important;font-size:18px!important}.tate #next table{font-size:18px}.tate #next td{padding:6px 2px}.tate #pin{font-size:18px}
 .tate #score table{font-size:21px}.tate #score th{font-size:14px}.tate #score td{padding:2px 4px}
 .tate #flash{align-items:flex-start;padding-top:330px}.tate #flash .box{padding:26px 30px;max-width:660px}.tate #flash .big{font-size:58px}.tate #flash .sub{font-size:26px}
+.whyG{display:grid;grid-template-columns:5fr 6fr;gap:6px 14px;align-items:center}
 </style>
 <script>document.documentElement.classList.add("tate");   /* 2026-12-30: iPhone のスクリーンキャストで流す縦の画面。中身は kyotei-live.html(枝 tate)と同じ */
 (() => { let w = null; const on = async () => { try { if (document.visibilityState === "visible" && navigator.wakeLock && (!w || w.released)) w = await navigator.wakeLock.request("screen"); } catch (e) {} }; on(); addEventListener("visibilitychange", on); addEventListener("pointerdown", on); })();</script>
@@ -177,6 +178,21 @@ async function load() {
 
 function renderAll() { renderLatest(); renderPin(); renderNext(); renderScore(); renderTicker(); checkHits(); sfxCheck(); m1Check(); }
 
+/* 2027-01-01: 買い目の理由。艇ごとの1着の見込み(棒)と、ありそうな形を言葉で。数字は中継の whyOf(オッズ+オリ展から計算)。決まり手の出方は約44万レースの平均で、枠なりのときの目安 */
+const KM2 = { "2差し": { 1: 62, 3: 15, 4: 12, 5: 8 }, "2まくり": { 3: 36, 4: 27, 5: 17, 1: 11 }, "3まくり": { 4: 30, 1: 22, 5: 20, 2: 19 }, "3まくり差し": { 1: 62, 2: 16, 4: 11, 5: 8 }, "4まくり": { 5: 33, 1: 24, 2: 18, 6: 15 }, "4まくり差し": { 1: 39, 3: 26, 5: 15, 2: 14 }, "4差し": { 1: 36, 2: 30, 3: 18, 5: 10 }, "5まくり差し": { 1: 39, 4: 24, 2: 16, 3: 14 }, "5まくり": { 1: 29, 2: 24, 6: 24, 3: 14 }, "6まくり差し": { 1: 37, 5: 17, 4: 17, 2: 17 }, "6まくり": { 1: 33, 2: 28, 3: 17, 4: 13 } };
+const KMA = { 2: { "差し": 8.2, "まくり": 3.8 }, 3: { "まくり": 5.3, "まくり差し": 4.8 }, 4: { "差し": 1.8, "まくり": 4.9, "まくり差し": 2.7 }, 5: { "まくり": 1.3, "まくり差し": 3.7 }, 6: { "まくり": 0.6, "まくり差し": 0.8 } };
+const KMT = { "差し": "内側へ差し込む形", "まくり": "外からまくる形", "まくり差し": "まくって、1号艇との間を差す形" };
+function whyBox(p) {
+  const w = p.ref && p.ref.w; if (!w || w.length !== 6) return "";
+  const h = w.indexOf(Math.max(...w)) + 1, t = w[h - 1], s = p.ref.s || [], s2 = s.length ? s[0][0] : 0, o = w.map((x, i) => [i + 1, x]).filter(x => x[0] !== h).sort((a, b) => b[1] - a[1])[0];
+  const km = n => { const A = KMA[n], f = n === h && s2 ? k => A[k] * ((KM2[n + k] || {})[s2] || 6) : k => A[k]; return Object.keys(A).sort((a, b) => f(b) - f(a))[0]; };
+  const lb = t >= 70 ? ["堅め", "#2f855a"] : t >= 55 ? ["本命が中心", "#2b6cb0"] : t >= 40 ? ["割れ気味", "#b7791f"] : ["混戦", "#c53030"], win = p.win ? +p.win[0] : 0;
+  const bar = w.map((x, i) => `<div style="display:flex;align-items:center;gap:6px;height:21px"><span style="display:flex;zoom:.62">${boats(String(i + 1))}</span><div style="flex:1;height:11px;border-radius:6px;background:#0d1628;overflow:hidden"><div style="width:${Math.max(1, x)}%;height:100%;border-radius:6px;background:${win === i + 1 ? "var(--ok)" : i + 1 === h ? "#37c0d6" : "#4a5f86"}"></div></div><b class="mono" style="width:44px;text-align:right;font-size:14px;color:${win === i + 1 ? "var(--ok)" : i + 1 === h ? "#fff" : "var(--mut)"}">${Math.round(x)}%</b></div>`).join("");
+  const L = [h === 1 ? "1号艇が先に回って、そのまま<b>逃げる形</b>" : `${h}号艇が<b>${KMT[km(h)]}</b>`, s.length ? `2着は ${s.slice(0, 2).map(x => `${x[0]}号艇${x[1]}%`).join("、")}` : "", o[1] >= 12 ? (o[0] === 1 ? `次は1号艇が逃げる形(${Math.round(o[1])}%)` : `注意は${o[0]}号艇。${KMT[km(o[0])]}(${Math.round(o[1])}%)`) : "ほかの艇の1着はどれも12%未満"].filter(Boolean);
+  const ans = win ? `<div style="font-weight:900;color:${win === h ? "var(--ok)" : "#ff9a8a"}">答え合わせ: ${win}号艇が1着(${Math.round(w[win - 1])}%)${win === h ? "・本命どおり" : "・本命は外れ"}</div>` : "";
+  return `<div class="why" style="margin-top:9px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:#101b31"><div class="cat" style="margin:0 0 4px"><span style="font-size:14px">1着の見込み</span><span class="tag" style="background:${lb[1]};color:#fff;font-size:12px">${lb[0]}</span><span style="color:var(--mut);font-size:11px;margin-left:auto">${p.ref.src === "AI" ? "オッズと展示から計算" : "オッズから計算"}</span></div><div class="whyG"><div>${bar}</div><div class="whyT" style="font-size:14px;line-height:1.55">${ans}${L.map(x => `<div>${x}</div>`).join("")}<div style="color:var(--mut);font-size:11px">形は枠なりのときの目安</div></div></div></div>`;
+}
+
 function renderLatest() {
   const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
   if (!p) { $("side").style.display = "none"; $("latestBody").innerHTML = `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`; return; }
@@ -192,10 +208,11 @@ function renderLatest() {
   if (p.ref) { h += `<div class="ref"><div class="cat" style="margin-top:0"><span style="font-size:14px">参考買い目</span><span style="color:var(--mut);font-size:12px">${p.ref.src === "AI" ? "AIの確率順" : p.ref.sh ? "1200m短縮で一周タイムなし→AIは休み・オッズの人気順" : "オッズの人気順(オリ展なし)"}・検証前の目安${(p.ref.odd || []).length ? `・異常オッズで除外 ${p.ref.odd.join(" ")}` : ""}</span></div>` +
       REFC.map(([k, lab]) => { const L = p.ref[k] || []; return L.length ? `<div style="display:flex;align-items:center;gap:5px;margin:3px 0;flex-wrap:wrap"><span class="tag t-${lab}" style="min-width:40px;text-align:center">${lab}</span>` + L.map(t => `<div class="cb${t.hit ? " hit" : ""}">${boats(t.c)}<span class="o mono">${t.o.toFixed(1)}</span>${t.hit ? `<b style="color:var(--ok);font-size:13px">${yen(t.pay)}</b>` : ""}</div>`).join("") + `</div>` : ""; }).join("") + `</div>`; }
   else if (!any && !p.paid.length) h += `<div class="none">このレースは条件に合う目なし(見送り)</div>`;
+  h += whyBox(p);
   const prev = RACE ? [] : (D.picks || []).slice(1, 4);   // 2026-12-16: ひとつ前も買い目は全部(折り返して出す)
   if (prev.length) h += `<div data-prev="1" class="ttl" style="margin-top:14px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
     const f = FREE.map(cat => { const L = q.free.filter(t => t.cat === cat); return L.length ? `<span class="tag t-${cat}" style="font-size:11px">${cat === "万舟" ? "万舟" : cat === "ガチ" ? "ガチガチ" : cat}</span>` + L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : ""; }).join("");
-    return `<div data-prev="1" class="small" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px"><b style="min-width:80px">${esc(q.ven)}${q.r}R</b>${f || (q.paid.length ? "" : q.ref && q.ref.h.length ? `<span class="tag t-本線" style="font-size:11px">本線</span>` + q.ref.h.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : `<span style="color:var(--mut)">見送り</span>`)}${q.pp && q.pp.length ? q.pp.map(g => `<span class="tag" style="font-size:11px;background:var(--gold);color:#1c1c1c">${esc(g.cat)}</span>` + g.L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("")).join("") : q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり→note</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}</span>` : ""}</div>`; }).join("");
+    return `<div data-prev="1" class="small" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px"><b style="min-width:80px">${esc(q.ven)}${q.r}R</b>${f || (q.paid.length ? "" : q.ref && q.ref.h.length ? `<span class="tag t-本線" style="font-size:11px">本線</span>` + q.ref.h.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : `<span style="color:var(--mut)">見送り</span>`)}${q.pp && q.pp.length ? q.pp.map(g => `<span class="tag" style="font-size:11px;background:var(--gold);color:#1c1c1c">${esc(g.cat)}</span>` + g.L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("")).join("") : q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり→note</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}${q.ref && q.ref.w ? (x => `<small style="color:${+q.win[0] === x ? "var(--ok)" : "#ff9a8a"}">　本命${x}号艇 ${Math.round(q.ref.w[x - 1])}%→${+q.win[0] === x ? "1着" : "負け"}</small>`)(q.ref.w.indexOf(Math.max(...q.ref.w)) + 1) : ""}</span>` : ""}</div>`; }).join("");
   $("latestBody").innerHTML = h;
   $("latestBody").className = "";
   fitLatest();
@@ -209,7 +226,7 @@ function fitLatest() {
   const rows = [...b.querySelectorAll("[data-prev]")], drop = keep => { while (over(c) && b.querySelectorAll("[data-prev]").length > keep) [...b.querySelectorAll("[data-prev]")].pop().remove(); };
   drop(2); if (!over(c)) return;                       // 1. 「ひとつ前まで」を下から減らす(見出し+1レースは残す)
   c.classList.add("f1"); if (!over(c)) return;         // 2. 文字と艇番を少し小さく
-  drop(0); if (!over(c)) return;                       // 3. 「ひとつ前まで」を消す
+  drop(0); { const q = b.querySelectorAll("[data-prev]"); if (q.length === 1) q[0].remove(); } if (!over(c)) return;                       // 3. 「ひとつ前まで」を消す
   c.classList.add("f2"); if (!over(c)) return;         // 4. 買い目をもっと詰める
   shrink(c, b, 0.6);                                   // 5. それでも入らなければ全体を縮める
 }
