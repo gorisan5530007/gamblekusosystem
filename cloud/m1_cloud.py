@@ -52,7 +52,7 @@ REC_JS = r"""async (p) => {
   const W = f.contentWindow;
   W.postMessage({ type: "kyotei1m", prog, choku, odds: "", venue: p.ven, rno: String(p.r), date, night: ["桐生", "蒲郡", "住之江", "丸亀", "下関", "若松", "大村"].includes(p.ven) }, "*");
   let ok = false; for (let i = 0; i < 120 && !ok; i++) { await new Promise(r => setTimeout(r, 250)); try { const S = W.eval("SIM"); ok = !!(S && S.boats && S.boats.length && W.document.getElementById("sim")); } catch (e) {} }
-  if (!ok) { let why = ""; try { why = W.eval(`JSON.stringify({sim: typeof SIM === "undefined" ? "none" : SIM === null ? "null" : Object.keys(SIM).length, t: document.body.innerText.replace(/\\s+/g, " ").slice(0, 400)})`); } catch (e) { why = String(e); } throw new Error("no sim " + why); }   // 2027-01-01: 理由も記録に残す
+  if (!ok) { let why = ""; try { why = W.eval(`JSON.stringify({sim: typeof SIM === "undefined" ? "none" : SIM === null ? "null" : Object.keys(SIM).length, t: document.body.innerText.replace(/\\s+/g, " ").slice(0, 400)})`); } catch (e) { why = String(e); } let z=""; try { const pr=W.eval("parseProg")(prog), ch=W.eval("parseChoku")(choku); z=JSON.stringify({sp:W.document.getElementById("s-prog").textContent, sc:W.document.getElementById("s-choku").textContent, n:pr.boats.length, lanes:pr.boats.map(b=>[b.lane,Object.keys(b).length]), exh:ch&&ch.exh, ord:ch&&ch.order, pl:prog.split("\n").length, cl:choku.split("\n").length, pi:prog.search(/欠場|中止|順延/), pt:prog.replace(/\s+/g," ").slice(600,1500)}); } catch(e){ z=String(e); } throw new Error("DIAG " + z); }   // 2027-01-01: 理由も記録に残す
   const cv = W.document.getElementById("sim");
   W.document.documentElement.style.background = "#0b1220";
   cv.style.cssText = "position:fixed;left:109px;top:56px;width:1062px;height:664px;z-index:99999;background:#0b1220";
@@ -273,7 +273,7 @@ def main():
                     fails[vr] = fails.get(vr, 0) + 1
                     nxt[vr] = time.time() + 40   # 2026-12-27: すぐやり直しても同じ理由で断られるので、少しおく
                     if fails[vr] >= 4: done.add(vr)   # 4回だめなら、あきらめて次へ
-                    print(now().strftime("%H:%M:%S"), f"{vr} できず({fails[vr]}回目):", str(e)[:700], flush=True)
+                    print(now().strftime("%H:%M:%S"), f"{vr} できず({fails[vr]}回目):", str(e)[:2600], flush=True)
                     try: page.close()
                     except Exception: pass
                     page = br.new_page(viewport={"width": 1280, "height": 720})
