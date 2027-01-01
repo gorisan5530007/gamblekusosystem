@@ -1,0 +1,14 @@
+name: tmp-nosim
+on: { push: { branches: [tmp-nosim] } }
+permissions: { contents: read }
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -q playwright lightgbm numpy
+      - env: { M1_NOUPLOAD: "1", CHROME: /usr/bin/google-chrome }
+        run: for x in 9-5 14-7 10-9; do timeout 100 python cloud/m1_cloud.py --once $x || true; done
