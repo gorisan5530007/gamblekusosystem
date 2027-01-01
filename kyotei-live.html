@@ -270,7 +270,7 @@ function renderTicker() {
     const rf = p.ref && p.ref.h.length ? `参考 本線 ${p.ref.h.map(t => t.c).join(" / ")}` : "";
     return `<span>【${esc(p.ven)}${p.r}R 締切${p.dl}】${esc([f, rf].filter(Boolean).join("　") || "見送り")}${p.paid.length ? `　<b style="color:var(--gold)">${p.paid.join("・")}あり→note</b>` : ""}${p.win ? `　結果 ${p.win}` : ""}</span>`; });
   items.push(`<span><b style="color:#ff6b6b">▶ チャンネル登録・高評価・コメントお願いします</b>　毎日8:15から最終レースまで、全レースの予想を配信しています</span>`);
-  items.push(`<span style="color:var(--mut)">AIの予想です。オッズは判定した時点の数字で、締切までに変わります。舟券は自己責任でお願いします。</span>`);
+  items.push(`<span style="color:var(--mut)">AIの予想です。オッズは判定した時点の数字で、締切までに変わります。舟券は自己責任でお願いします。　音声: VOICEVOX Nemo</span>`);
   const html = items.join("");
   if ($("ticker").dataset.h !== html) { $("ticker").dataset.h = html; $("ticker").innerHTML = html; }
 }
@@ -278,16 +278,16 @@ function renderTicker() {
 /* 新しく的中したら、画面いっぱいに速報を出す(はじめて読んだときの的中は出さない) */
 function checkHits() {
   const cur = new Map();
-  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) cur.set(`${p.v}-${p.r}-${t.cat}-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R ${t.cat === "万舟" ? "万舟狙い" : t.cat === "ガチ" ? "ガチガチ" : t.cat} ${t.c}` });
-    if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit && t.pay >= 2000) cur.set(`${p.v}-${p.r}-ref-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R 参考${lab} ${t.c}` });
-    if (p.paidHit) cur.set(`${p.v}-${p.r}-paid`, { big: `${(p.hitCats && p.hitCats.length ? p.hitCats : p.paid).join("・")} 的中!`, sub: `${p.ven}${p.r}R ${yen(p.winPay)}(目はnoteで公開)` }); }
+  for (const p of D.picks || []) { for (const t of p.free) if (t.hit) cur.set(`${p.v}-${p.r}-${t.cat}-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R ${t.cat === "万舟" ? "万舟狙い" : t.cat === "ガチ" ? "ガチガチ" : t.cat} ${t.c}`, vc: [p.v, p.r, t.pay] });
+    if (p.ref) for (const [k, lab] of REFC) for (const t of p.ref[k] || []) if (t.hit && t.pay >= 2000) cur.set(`${p.v}-${p.r}-ref-${t.c}`, { big: `的中!${yen(t.pay)}`, sub: `${p.ven}${p.r}R 参考${lab} ${t.c}`, vc: [p.v, p.r, t.pay] });
+    if (p.paidHit) cur.set(`${p.v}-${p.r}-paid`, { big: `${(p.hitCats && p.hitCats.length ? p.hitCats : p.paid).join("・")} 的中!`, sub: `${p.ven}${p.r}R ${yen(p.winPay)}(目はnoteで公開)`, vc: [p.v, p.r, p.winPay] }); }
   if (seenHits && !RACE) for (const [k, v] of cur) if (!seenHits.has(k)) flashQ.push(v);
   seenHits = new Set(cur.keys()); showFlash();
 }
 let flashing = false;
 function showFlash() {
   if (flashing || !flashQ.length || m1Showing) return; flashing = true; const v = flashQ.shift();   // 2026-12-21: 1マーク予想を出している間は、的中の速報は閉じてから出す(重なって出ていたため)
-  $("flBig").textContent = v.big; $("flSub").textContent = v.sub; $("flash").style.display = "flex"; try { sfxPlay("hit"); } catch (e) {}
+  $("flBig").textContent = v.big; $("flSub").textContent = v.sub; $("flash").style.display = "flex"; try { sfxPlay("hit"); voHit(v.vc); } catch (e) {}
   setTimeout(() => { $("flash").style.display = "none"; flashing = false; showFlash(); }, 9000);
 }
 
@@ -327,9 +327,44 @@ let sfxSeen = (() => { try { const o = JSON.parse(localStorage.getItem("sfxseen"
 function sfxCheck() {   // 新しい予想が出たら鳴らす(ページを開いたときに出ていた予想では鳴らさない)
   if (!SFX_ON || !D) return; const ks = (D.picks || []).map(p => `${p.v}-${p.r}`);
   if (sfxSeen === null) { sfxSeen = new Set(ks); }
-  else { const p = (D.picks || [])[0]; if (p && !sfxSeen.has(`${p.v}-${p.r}`) && !p.win && !(p.dl && toMin(p.dl) - nowMin() < 1)) sfxPlay("pick"); ks.forEach(k => sfxSeen.add(k)); }
+  else { const p = (D.picks || [])[0]; if (p && !sfxSeen.has(`${p.v}-${p.r}`) && !p.win && !(p.dl && toMin(p.dl) - nowMin() < 1)) { sfxPlay("pick"); } try { voPicks((D.picks || []).filter(x => !sfxSeen.has(`${x.v}-${x.r}`))); } catch (e) {} ks.forEach(k => sfxSeen.add(k)); }
   try { localStorage.setItem("sfxseen", JSON.stringify({ d: sfxDay(), k: [...sfxSeen].slice(-150) })); } catch (e) {}
 }
+
+/* ── 2027-01-01: 声(VOICEVOX Nemo 女声6)。前もって作った短い音声(assets/voice/*.ogg)を順に鳴らす。パソコンでは声を作らない。
+   読むのは、新しい予想の参考の本線・画面に出た的中・1時間に1回の質問だけ。有料の目(★★など)は読まない(「あり→note」は画面だけ)。
+   配信の外枠(live_wrap.html)の中だけで鳴らす。?voice=0 で止める、?voice=1 で外枠なしでも鳴らす。概要欄に「音声: VOICEVOX Nemo」と書くこと */
+const VO_ON = SFX_ON && Q.get("voice") !== "0" && (Q.get("voice") === "1" || (window.parent !== window && jstNow().toISOString().slice(0, 10) >= "2027-01-02"));   // 1/2の朝の配信から
+const VO_DIR = "assets/voice/", VO_GAIN = 1.25;
+let voQ = [], voBusy = false, voHitN = 0, voPickN = 0, voAskAt = Date.now();
+function voPut(parts, wait, life) { if (!VO_ON) return; voQ.push({ parts, at: Date.now() + (wait || 0), end: Date.now() + (life || 60e3) }); voRun(); }
+async function voLoad(ac, k) { const r = await fetch(VO_DIR + k + ".ogg"); if (!r.ok) throw new Error(k); return ac.decodeAudioData(await r.arrayBuffer()); }
+async function voRun() {
+  if (voBusy) return; voBusy = true;
+  try { while (voQ.length) {
+    const j = voQ.shift(); if (Date.now() > j.end) continue;
+    const w = j.at - Date.now(); if (w > 0) await new Promise(r => setTimeout(r, w));
+    const ac = sfxAC(); if (!ac || ac.state !== "running") continue;
+    const ps = (typeof j.parts === "function" ? j.parts() : j.parts); if (!ps || !ps.length) continue;
+    const L = []; for (const p of ps) { if (typeof p === "number") L.push(p); else try { L.push(await voLoad(ac, p)); } catch (e) {} }   // 1つ読めなくても残りは鳴らす
+    const g = ac.createGain(); g.gain.value = VO_GAIN; g.connect(ac.destination); let t = ac.currentTime + 0.08;
+    for (const x of L) { if (typeof x === "number") { t += x; continue; } const s = ac.createBufferSource(); s.buffer = x; s.connect(g); s.start(t); t += x.duration; }
+    await new Promise(r => setTimeout(r, Math.max(0, t - ac.currentTime) * 1000 + 700)); g.disconnect();
+  } } finally { voBusy = false; }
+}
+const voC = c => String(c).replace(/\D/g, "");
+function voPicks(ps) {   // 新しい予想(同時にたくさん出たら、締切の早い2つまで)
+  ps = ps.filter(p => p.ref && p.ref.h && p.ref.h.length && !p.win && p.dl && toMin(p.dl) - nowMin() >= 2).sort((a, b) => toMin(a.dl) - toMin(b.dl)).slice(0, 2);
+  ps.forEach(p => { const n = ++voPickN; voPut(() => { const m = Math.round(toMin(p.dl) - nowMin()); if (m < 1) return null;
+    const c = p.ref.h.slice(0, 4).map(t => voC(t.c)); return [`v${p.v}_${p.r}`, 0.15, ...(m <= 15 ? [`m${m}`, 0.3] : []), "a" + c[0], ...c.slice(1).flatMap(x => [0.25, "c" + x]), ...(n % 6 === 1 ? [0.4, "odds"] : [])]; }, 1000, 120e3); });
+}
+function voHit(vc) { if (!vc) return; const [v, r, pay] = vc, n = ++voHitN, y = Math.floor((pay || 0) / 10) * 10;
+  voPut([y >= 10000 ? "man" : "hit", 0.15, `h${v}_${r}`, ...(y >= 210000 ? [0.15, "q999"] : y >= 10000 ? [0.15, "q" + Math.floor(y / 1000)] : y >= 100 ? [0.15, "p" + (y < 2000 ? y / 10 : Math.floor(y / 100) * 10)] : []), ...(n % 3 === 1 ? [0.4, "sub"] : [])], 2600, 90e3); }
+setInterval(() => {   // 1時間に1回、次のレースについて質問する(ほかの声が無いときだけ)
+  if (!VO_ON || !D || voBusy || voQ.length || Date.now() - voAskAt < 3600e3) return;
+  const p = (D.picks || []).find(p => !p.win && p.dl && toMin(p.dl) - nowMin() >= 3 && toMin(p.dl) - nowMin() <= 12); if (!p) return;
+  const k = 1 + Math.floor(Date.now() / 3600e3) % 3; voAskAt = Date.now(); voPut(["ask", 0.3, `h${p.v}_${p.r}`, 0.15, "q" + k], 0, 60e3); }, 20e3);
+if (Q.get("voice") === "1" && Q.get("sfx") === "test") setTimeout(() => { voPut(["v7_6", 0.15, "m5", 0.3, "a123", 0.25, "c132", 0.25, "c124", 0.25, "c142"]); voHit([3, 9, 23480]); }, 11e3);
 
 /* ── 2026-12-20: 1マーク予想を約20秒だけ出す ──
    新しいレースの予想が出たら(1レースに1回だけ)、中継から公式の出走表・直前情報をもらい、デスクの中の1マーク予想で動きを1本だけ計算して流す。
