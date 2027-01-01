@@ -91,7 +91,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2027-01-01b";   // 区分の中をフォーメーション順に
+const VER_STAR = "2027-01-01c";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -548,13 +548,23 @@ function leadRes(x) {
   if (x && x.ver === 2) { if (!x.tan) return ["結果なし", 0, null]; const h = x.tan.find(z => z[0] === "2"), w = x.tan.map(z => z[0]).join("・"); return h ? ["的中", h[1], w] : ["はずれ", 0, w]; }
   return [x && x.none ? "結果なし" : "待ち", 0, null];
 }
+/* 2027-01-01: 1200m(2周)に短縮されたレースは、オリ展の一周が測られない。一周なしでAIを計算しても当たりは良くならなかった(1200mの724レースで、オッズだけと同じ)ので、
+   AIの判定(★★・★・◎・基本・万舟・ガチガチ・期待値・単勝)は休み。待たずに参考(オッズの人気順)を出し、オリ展を使わない単勝(8年)・複勝(8年)の材料だけ残す。1200m でなければ null(今まで通り待つ) */
+async function shortRace(x, nm, jcd, ymd, dayBad) {
+  const u = k => `https://www.boatrace.jp/owpc/pc/race/${k}?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref = "https://www.boatrace.jp/owpc/pc/race/index", h = await getText(u("beforeinfo"), ref);
+  if (!/1200\s*m/.test(h.replace(/<[^>]+>/g, " "))) return null;
+  const b = Object.values(parseBefore(h)); if (b.length < 6 || b.some(t => t.exh === null || t.exh === undefined)) return ["retry", `${nm}: 直前情報がまだ出ていない(1200m)`, null];
+  const oh = await getText(u("odds3t"), ref), odds = parseOdds(oh); if (!odds) return ["retry", `${nm}: オッズを取れなかった(1200m)`, null];
+  G.raw.odds = oh; const bad = new Set([...oddCombos(marketP(odds)), ...[...(dayBad || [])].filter(c => odds[c] > 0)]);
+  return ["done", `${nm}: 1200mで一周タイムなし(AIは休み)`, [], { ...refPick(marketP(odds), odds, "市場", bad), sh: 1 }, ""];
+}
 async function runOne(M, x, ymd, w20, dayBad) {
   const nm = `${VEN[x.v] || x.v}${x.r}R`, r2 = String(x.r).padStart(2, "0"), jcd = String(x.v).padStart(2, "0");
   try {
-    let ori = {}, src = ""; G.raw = {};
+    let ori = {}, src = "", o6 = false; G.raw = {};   // o6: まわり足はあるのに一周だけ無い
     if (!BC_NO.has(x.v)) {
       try { const bcT = await getText(BC.replace(/\{jj\}/g, jcd).replace("{d}", ymd).replace("{r2}", r2), "https://race.boatcast.jp/"), rows = parseBc(bcT); G.raw.ori = bcT;
-        if (Object.keys(rows).length >= 6) { ori = Object.fromEntries(Object.keys(rows).map(l => [l, [rows[l][2], rows[l][3], rows[l][4], null]])); src = "BC"; } } catch (e) { /* 403 = まだ出ていない */ }
+        if (Object.keys(rows).length >= 6) { ori = Object.fromEntries(Object.keys(rows).map(l => [l, [rows[l][2], rows[l][3], rows[l][4], null]])); src = "BC"; o6 = Object.values(ori).every(t => t[0] === null) && Object.values(ori).filter(t => t[1] !== null).length >= 6; } } catch (e) { /* 403 = まだ出ていない */ }
     }
     const site = SITES[x.v];
     if (Object.values(ori).filter(t => t[0] !== null).length < 6 && site) {
@@ -564,7 +574,7 @@ async function runOne(M, x, ymd, w20, dayBad) {
       ori = (ls.filter(l => rows[l][0] && tb[l] === rows[l][0]).length < Math.min(4, ls.length)) ? {} : Object.fromEntries(ls.map(l => [l, [rows[l][2], rows[l][3], rows[l][4], rows[l][1]]])); src = "公式";
     }
     if (BC_NO.has(x.v) && !site) return ["done", `${nm}: この場はオリ展なし`, null];
-    if (Object.values(ori).filter(t => t[0] !== null).length < 6) return ["retry", `${nm}: オリ展がまだ出ていない`, null];
+    if (Object.values(ori).filter(t => t[0] !== null).length < 6) { const s = o6 ? await shortRace(x, nm, jcd, ymd, dayBad) : null; return s || ["retry", `${nm}: オリ展がまだ出ていない`, null]; }
     try { G.lead = x.e.length === 6 ? lapGap(ori) : 0; } catch (e) {}
     const ref = "https://www.boatrace.jp/owpc/pc/race/index";
     const beforeH = await getText(`https://www.boatrace.jp/owpc/pc/race/beforeinfo?rno=${x.r}&jcd=${jcd}&hd=${ymd}`, ref), boats = parseBefore(beforeH);
@@ -1064,7 +1074,7 @@ function liveDay(now, races, st, R, SIM) {
     byK[k] = { v, r, ven: VEN[v], dl: rc ? rc.dl : "", at: REF[k].at, paid: [], free: [], win: x && x.c ? x.c : null, winPay: x && x.c ? x.pay : 0, paidHit: null }; out.push(byK[k]); }
   for (const k in REF) { const o = byK[k], x = R[k], f = REF[k], hitOf = c => x && x.c ? (x.c === c ? x.pay : x.c2 === c ? x.pay2 : 0) : null;
     const mk = (lab, L) => L.map(([c, od]) => { const p = hitOf(c); const S = sum[lab] ||= { n: 0, hit: 0, inv: 0, ret: 0 }; if (p !== null) { S.n++; S.inv += 100; S.ret += p; if (p > 0) S.hit++; } return { c, o: od, hit: p === null ? null : p > 0, pay: p || 0 }; });
-    o.ref = { src: f.src, h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n), odd: (f.odd || []).map(t => t[0]) };
+    o.ref = { src: f.src, ...(f.sh ? { sh: 1 } : {}), h: mk("本線", f.h), o: mk("抑え", f.o), n: mk("狙い", f.n), odd: (f.odd || []).map(t => t[0]) };
     /* 2026-12-27: 期待値の高い目(参考)。有料の目は外す。成績は、いちばん高い1点だけを「期待1位」として数える */
     const ex = (f.e || []).filter(([c]) => !(PC[k] && PC[k].has(c))).slice(0, 3).map(([c, od, ev]) => { const p = hitOf(c); return { c, o: od, ev, hit: p === null ? null : p > 0, pay: p || 0 }; });
     o.ref.e = ex; if (ex.length) { const S = sum["期待1位"] ||= { n: 0, hit: 0, inv: 0, ret: 0 }, t = ex[0]; if (t.hit !== null) { S.n++; S.inv += 100; S.ret += t.pay; if (t.hit) S.hit++; } } }
