@@ -94,6 +94,12 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 #latest.f2 .combos .cb{padding:2px 4px;gap:3px}#latest.f2 .combos .boat{width:20px;height:20px;font-size:13px}#latest.f2 .combos .o{font-size:12px}#latest.f2 .combos{gap:4px}#latest.f2 .paid small{display:none}
 .note{font-size:12px;color:var(--mut);margin-top:8px}
 .whyG{display:grid;grid-template-columns:5fr 6fr;gap:6px 14px;align-items:center}
+/* 2027-01-01: ギャンブルクソ野郎のキャラ。いちばん新しい予想の右上に顔と一言、的中の速報に全身のロゴ。画像は assets/chara/ */
+#latest{position:relative}#chara{position:absolute;right:14px;top:34px;display:flex;align-items:center;gap:12px;pointer-events:none}#chara img{width:98px;height:98px;display:block}
+#charaT{background:#fff;color:#111;font-size:15px;font-weight:900;padding:4px 11px;margin-top:62px;border-radius:12px;position:relative;white-space:nowrap}#charaT:empty{display:none}#charaT:after{content:"";position:absolute;right:-8px;top:50%;margin-top:-6px;border-left:9px solid #fff;border-top:6px solid transparent;border-bottom:6px solid transparent}
+#flash .ch{width:210px;height:210px;display:block;margin:-120px auto 8px}
+.tate #chara{right:16px;top:14px;gap:13px}.tate #chara img{width:128px;height:128px}.tate #charaT{font-size:19px;padding:7px 13px;margin-top:88px}
+.tate #flash .ch{width:300px;height:300px;margin:-190px auto 8px}
 </style>
 </head>
 <body>
@@ -105,7 +111,7 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 <div id="sub"><i></i><span id="subT">チャンネル登録お願いします｜毎日8:15から配信</span></div>
 </header>
 <main>
-  <section class="card" id="latest"><div class="ttl"><span class="dot"></span>いちばん新しい予想(締切10分前ごろに判定)</div><div id="latestBody" class="none">読み込み中…</div></section>
+  <section class="card" id="latest"><div class="ttl"><span class="dot"></span>いちばん新しい予想(締切10分前ごろに判定)</div><div id="chara"><span id="charaT"></span><img src="assets/chara/face.webp" alt=""></div><div id="latestBody" class="none">読み込み中…</div></section>
   <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
     <section class="card" id="pin" style="padding:10px 12px;display:none;border-color:var(--gold);background:linear-gradient(180deg,#3d3410,#1f1a08);flex:none"></section>
     <section class="card" id="next" style="flex:1;min-height:0"><div class="ttl"><span class="dot"></span>このあとの締切</div><table id="nextT"></table></section>
@@ -119,7 +125,7 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 </main>
 <footer><div id="ticker"></div></footer>
 <div id="m1"><div class="cap"><span style="color:var(--acc)">1マーク展開予想</span><span id="m1T"></span><small>展示の数字からの動きの予想です(結果を約束するものではありません)</small></div></div>
-<div id="flash"><div class="box"><div class="big" id="flBig"></div><div class="sub" id="flSub"></div><div class="reg"><i></i>チャンネル登録と高評価お願いします！</div><div class="cm">取れた人はコメントで教えてください</div></div></div>
+<div id="flash"><div class="box"><img class="ch" src="assets/chara/badge.webp" alt=""><div class="big" id="flBig"></div><div class="sub" id="flSub"></div><div class="reg"><i></i>チャンネル登録と高評価お願いします！</div><div class="cm">取れた人はコメントで教えてください</div></div></div>
 <script>
 const RELAY = "https://kyotei-proxy.gorisan5530007.workers.dev/?live=1";
 const Q = new URLSearchParams(location.search), YMD = Q.get("ymd"), RACE = Q.get("race");   // ?race=24-3 でそのレースを大きく出す(的中ポストの切り抜き用)   // ?ymd=20261214 で過去の日を表示(確認用)
@@ -168,6 +174,12 @@ function whyBox(p) {
   return `<div class="why" style="margin-top:9px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:#101b31"><div class="cat" style="margin:0 0 4px"><span style="font-size:14px">1着の見込み</span><span class="tag" style="background:${lb[1]};color:#fff;font-size:12px">${lb[0]}</span><span style="color:var(--mut);font-size:11px;margin-left:auto">${p.ref.src === "AI" ? "オッズと展示から計算" : "オッズから計算"}</span></div><div class="whyG"><div>${bar}</div><div class="whyT" style="font-size:14px;line-height:1.55">${ans}${L.map(x => `<div>${x}</div>`).join("")}<div style="color:var(--mut);font-size:11px">形は枠なりのときの目安</div></div></div></div>`;
 }
 
+function charaSay(p) {   // 2027-01-01: 1着の見込みから一言。結果が出たら当たり外れ
+  const w = p && p.ref && p.ref.w; if (!w || !w.length) return "";
+  const t = Math.max(...w), i = w.indexOf(t) + 1;
+  if (p.win) return +p.win[0] === i ? "本命きた！" : "本命負けた…";
+  return t >= 70 ? "ここは堅いぞ" : t >= 55 ? `本命は${i}号艇` : t >= 40 ? "割れるかもな" : "荒れそうだ！";
+}
 function renderLatest() {
   const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
   if (!p) { $("side").style.display = "none"; $("latestBody").innerHTML = `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`; return; }
@@ -188,7 +200,7 @@ function renderLatest() {
   if (prev.length) h += `<div data-prev="1" class="ttl" style="margin-top:14px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
     const f = FREE.map(cat => { const L = q.free.filter(t => t.cat === cat); return L.length ? `<span class="tag t-${cat}" style="font-size:11px">${cat === "万舟" ? "万舟" : cat === "ガチ" ? "ガチガチ" : cat}</span>` + L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : ""; }).join("");
     return `<div data-prev="1" class="small" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px"><b style="min-width:80px">${esc(q.ven)}${q.r}R</b>${f || (q.paid.length ? "" : q.ref && q.ref.h.length ? `<span class="tag t-本線" style="font-size:11px">本線</span>` + q.ref.h.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : `<span style="color:var(--mut)">見送り</span>`)}${q.pp && q.pp.length ? q.pp.map(g => `<span class="tag" style="font-size:11px;background:var(--gold);color:#1c1c1c">${esc(g.cat)}</span>` + g.L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("")).join("") : q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり→note</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}${q.ref && q.ref.w ? (x => `<small style="color:${+q.win[0] === x ? "var(--ok)" : "#ff9a8a"}">　本命${x}号艇 ${Math.round(q.ref.w[x - 1])}%→${+q.win[0] === x ? "1着" : "負け"}</small>`)(q.ref.w.indexOf(Math.max(...q.ref.w)) + 1) : ""}</span>` : ""}</div>`; }).join("");
-  $("latestBody").innerHTML = h;
+  $("latestBody").innerHTML = h; $("charaT").textContent = charaSay(p);
   $("latestBody").className = "";
   fitLatest();
 }
