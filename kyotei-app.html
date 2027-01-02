@@ -154,16 +154,18 @@ function css(){ let s="#appRef .b1{background:#EFEFEA;color:#15202B}#appRef .b2{
   return s+"html[data-app=simu] #m1Box>summary,html[data-app=simu] #m1Box>p.hint:not(#m1Wait),html[data-app=proxy] #proxyBox>summary{display:none!important}html[data-app=yoso] #autoMsg.ok,html[data-app=proxy] #autoMsg,html[data-app=hand] #autoMsg{display:none!important}html[data-app=simu] .wrap{padding:0 0 28px!important}html[data-app=simu] #racePanel,html[data-app=simu] #m1Box{margin:0!important;padding:0!important;border:0!important;background:none!important}#proxyBox input,#discordHook{background:#0F1926!important;color:#E9EFF5!important;border:1px solid rgba(148,180,210,.32)!important;border-radius:8px;min-height:46px;padding:8px 10px;font-size:16px!important}html[data-app=proxy] #proxyBox input{flex:1 1 100%!important;width:100%!important}html[data-app=push] #scanPanel>*:not(#pushBox){display:none!important}html[data-app=simu] #m1Frame{width:100%!important;margin-left:0!important}"; }
 let deskP=null;
 function desk(){ return deskP||(deskP=new Promise((ok,ng)=>{ const t=setTimeout(()=>ng(new Error("デスクの読み込みに時間がかかっています")),40000);
-  F.onload=()=>{ try{ W=F.contentWindow; D=W.document; if(typeof W.autoFetchCombo!=="function") throw new Error("デスクが読み込めません"); clearTimeout(t);
+  let done=0; const ready=()=>{ if(done) return; done=1; clearInterval(iv); try{ W=F.contentWindow; D=W.document; if(typeof W.autoFetchCombo!=="function") throw new Error("デスクが読み込めません"); clearTimeout(t);
       const pc0=W.pushCall; W.pushCall=async(q,b)=>{ const d=DAY; if(!d||q!=="results=1") return pc0(q,b); const R=await pc0("results="+d); R.now="23:59"; return R; };   /* 2027-01-02b: 過去の日を見ている間は、その日の記録を読む */
       const st=D.createElement("style"); st.textContent=css(); D.head.appendChild(st);
       W.__uniDone=()=>{ if(!SNAP||LD.busy||SNAP.A.odds!=="ok") return; SNAP.u=W.uniProb(); if(P.p==="race"&&(P.t==="ugoki"||P.t==="odds")&&LD.done===`${P.v}-${P.r}`) draw(true); };   /* 2027-01-02f: 確率は全部デスクの uniProb(予想の1着率と同じ元)から。AIの計算が終わったら差し替える */
       W.pickTimeline=(v,r)=>go(`r/${v}-${r}/yoso`);              /* 成績の一覧などからレースを押したとき */
       if(W.navigator.serviceWorker) W.navigator.serviceWorker.addEventListener("message",e=>{ if(e.data&&e.data.type==="openRace") openParam(e.data.race); });
       D.addEventListener("focusout",()=>resyncs());              /* 2026-12-31c: 中の入力欄を閉じたあとも */
+      W.__raceDone=()=>{ if(DAY) return true; const [a,b]=(LD.want||"").split("-"), x=RACES.find(y=>y.v===+a&&y.r===+b); return !!x&&now()>x.m+10; };
       ok(W); }catch(e){ clearTimeout(t); ng(e); } };
+  F.onload=ready; const iv=setInterval(()=>{ try{ const w=F.contentWindow; if(w&&w.document.readyState!=="loading"&&typeof w.autoFetchCombo==="function") ready(); }catch(e){} },50);   /* 2027-01-02h: 文字の書体などを待たずに始める */
   F.src="kyotei-analysis-desk.html?app=1"; })); }
-function reDesk(){ deskP=null; LD={busy:false,want:null,done:null}; W=D=null; SNAP=null; return desk(); }
+function reDesk(){ deskP=null; LD={busy:false,want:null,done:null}; OX={}; W=D=null; SNAP=null; return desk(); }
 /* 2027-01-02f: シミュの中の%は予想の確率ではない(自信を持ちすぎる)ので、たたんで分けておく */
 function m1Fix(n){ let d=null; try{ d=D.getElementById("m1Frame").contentDocument; }catch(e){} const a=d&&d.getElementById("sim-mc"), c=d&&d.getElementById("sim-c3"); if(!a||!c){ if(n>0) setTimeout(()=>m1Fix(n-1),500); return; } if(d.getElementById("apSim")) return;
   const st=d.createElement("style"); st.textContent=".scp{display:none}#apSim{margin:6px 2px 10px;font-size:13px}#apSim summary{min-height:40px;line-height:40px;color:#8FA3B5}"; d.head.appendChild(st);
@@ -222,19 +224,22 @@ function parse(){ const h=location.hash.replace(/^#\/?/,""), a=h.split("/"); let
 function go(h,rep){ const u="#/"+h; if(rep){ history.replaceState(null,"",u); route(); } else if(location.hash===u) route(); else location.hash=u; }
 function openParam(s){ if(DAY) setDay(null); const m=/^(\d{1,2})-(\d{1,2})$/.exec(s||""); if(m) go(`r/${+m[1]}-${+m[2]}/yoso`); }
 window.addEventListener("hashchange",route);
-function route(){ const o=P; P=parse(); if(P.p!==o.p||P.v!==o.v||P.s!==o.s) $("view").scrollTop=0; draw(); if(P.p==="race") openRace(P.v,P.r); if(ERR==="key"&&W&&W.pushCfg()){ ERR=""; load(true).catch(()=>{}); } }
+function route(){ const o=P; P=parse(); if(P.p!==o.p||P.v!==o.v||P.s!==o.s) $("view").scrollTop=0; draw(); if(P.p==="race") openRace(P.v,P.r); preNext(); if(ERR==="key"&&W&&W.pushCfg()){ ERR=""; load(true).catch(()=>{}); } }
 
+/* 2027-01-02h: 会場を開いたら、次のレース(締切90分以内)を先に取っておく。40秒以内に押せばすぐ出る */
+let PRE={}; function preNext(){ if(DAY||P.p!=="venue"||!W||!W.prefetchRace||LD.busy) return; const nm=now(), x=RACES.find(y=>y.v===P.v&&y.m>=nm); if(!x||x.m-nm>90) return; const k=`${x.v}-${x.r}`; if(Date.now()-(PRE[k]||0)<40000) return; PRE[k]=Date.now(); W.prefetchRace(x.v,x.r,ymd()); }
+function tmLine(){ const t=W&&W.__tm; if(!t||!t.all) return ""; const s=x=>(x/1000).toFixed(1), p=(n,a)=>a?`${n}${a[1]?"(取り置き)":s(a[0])}`:""; return `前回の取得 ${s(t.all)}秒 — ${[p("出走表",t.prog),p("直前",t.choku),p("オッズ",t.odds),p("オリ展",t.ori),"待ち"+s(t.wait),"計算"+s(t.calc)].filter(Boolean).join("・")}`; }
 /* ── レースの取得: 1つずつ。続けて押されたら最後のレースだけ取り直す(混ざらないように) ── */
 let LD={busy:false,want:null,done:null}, SNAP=null, LERR="";
-async function openRace(v,r,force){ const k=`${v}-${r}`, L=LD; if(force&&!L.busy) L.done=null; L.want=k; if(L.busy||L.done===k){ draw(); return; }
+async function openRace(v,r,force){ const k=`${v}-${r}`, L=LD; if(force&&!L.busy){ L.done=null; for(const q in OX) if(q.startsWith(k+"/")) delete OX[q]; } L.want=k; if(L.busy){ if(L.now!==k&&W&&W.stopFetch) W.stopFetch(); draw(); return; } if(L.done===k){ draw(); return; }
   L.busy=true; LERR=""; draw();
   try{ await desk(); if(L!==LD){ return openRace(v,r); } if(!W.pushCfg()) throw new Error("key");
-    while(L.want!==L.done){ const w=L.want, [a,b]=w.split("-"), q=diso(ymd()); L.done=null; SNAP=null;
+    while(L.want!==L.done){ const w=L.want, [a,b]=w.split("-"), q=diso(ymd()); L.done=null; L.now=w; SNAP=null; W.__pgForce=!!force; force=0;
       D.getElementById("comboVenue").value=VEN[+a]; D.getElementById("comboRno").value=b; D.getElementById("comboDate2").value=q;
       try{ W.renderComboLinks(); }catch(e){}
       W.__edge=null; W.__lastAuto=null; D.getElementById("comboOut").innerHTML="";
       await Promise.race([W.autoFetchCombo(true),new Promise((_,ng)=>setTimeout(()=>ng(new Error("time")),60000))]);
-      if(L!==LD) return; L.done=w; if(L.want===w){ const A=W.__lastAuto||{}; if(A.prog!=="ok") throw new Error("出走表が取れませんでした: "+(A.prog||"")); snap(w); } } }
+      if(L!==LD) return; if(W.__fcStopped) continue; L.done=w; if(L.want===w){ const A=W.__lastAuto||{}; if(A.prog!=="ok") throw new Error("出走表が取れませんでした: "+(A.prog||"")); snap(w); } } }
   catch(e){ if(L!==LD) return; LERR=e.message||"取れませんでした"; if(LERR==="time"){ LERR="時間がかかりすぎたので止めました"; L.busy=false; reDesk().catch(()=>{}); } L.done=L.want=null; }
   L.busy=false; draw(); }
 const num=(id)=>{ const v=parseFloat((D.getElementById(id)||{}).value); return isFinite(v)?v:null; }, val=id=>(D.getElementById(id)||{}).value||"";
@@ -243,7 +248,7 @@ function snap(k){ const A=W.__lastAuto||{}, ck=A.choku==="ok", ori=X("origData")
       exh:ck?(pt&&pt.exh?pt.exh[i-1]:num("exh"+i)):null,tilt:ck&&pt&&pt.tilt?pt.tilt[i-1]:null,big:ck&&pt&&pt.big?pt.big[i-1]:null,crs:ck?num("crs"+i):null,est:ck?ex[i-1]:null,lap:o?o.lap:null,turn:o?o.turn:null,str:o&&!(W.__oritenLast||{}).nostraight?o.straight:null}; });
   const om=X("oddsMap")||{}, E=W.__edge, T=Object.values(om).reduce((s,o)=>s+(parseFloat(o)>0?1/parseFloat(o):0),0);
   const ood=A.odds==="ok"?Object.entries(om).map(([c,o])=>({c,o:parseFloat(o),r:E&&E.useOri&&E.ratio?E.ratio[c]:null})).filter(x=>x.o>0).sort((a,b)=>a.o-b.o):[];
-  SNAP={k,A,B,ck,u:A.odds==="ok"&&W.uniProb?W.uniProb():null,scr:W.__scratched||[],odds:ood,T,wind:D.getElementById("windlabel").textContent,ws:num("wspd"),wv:num("wave"),we:val("weather"),stab:val("stab")==="1",ty:val("raceType"),at:hm(rnow())}; }
+  SNAP={k,A,B,ck,u:A.odds==="ok"&&W.uniProb?W.uniProb():null,scr:W.__scratched||[],odds:ood,T,wind:D.getElementById("windlabel").textContent,ws:num("wspd"),wv:num("wave"),we:val("weather"),stab:val("stab")==="1",ty:val("raceType"),at:hm(W.__oddsAt?(t=>{ const d=new Date(t+324e5); return d.getUTCHours()*60+d.getUTCMinutes(); })(W.__oddsAt):rnow())}; }
 
 /* ── 描く ── */
 const NAV=[["races","レース","i-race"],["push","通知","i-bell"],["al","アラート","i-al"],["res","成績","i-chart"],["set","設定","i-set"]];
@@ -330,12 +335,37 @@ function dChoku(){ const S=SNAP; if(!S.ck) return V(empty("直前情報はまだ
   V(`<div class="cd"><h2>水面</h2><div class="cx"><div><small>天候</small><b>${esc(S.we||"—")}</b></div><div><small>風</small><b>${S.ws==null?"—":S.ws+"m"}</b></div><div><small>風向き</small><b>${esc(S.wind||"—")}</b></div><div><small>波</small><b>${S.wv==null?"—":S.wv+"cm"}</b></div></div>${S.stab?'<p class="n">安定板を使用しています</p>':""}</div>
   <div class="cd"><h2>展示タイム</h2>${T(["艇","展示","一周","まわり足","直線","チルト"],b=>`<tr>${n(b)}${c(b,"exh")}${c(b,"lap")}${c(b,"turn")}${c(b,"str")}<td>${fx(b.tilt,1)}</td></tr>`,S.B)}${/^ok/.test(S.A.ori||"")?"":`<p class="n">オリジナル展示: ${esc(S.A.ori||"まだ出ていません")}</p>`}</div>
   <div class="cd"><h2>スタート展示</h2>${T(["コース","艇","ST"],b=>`<tr><td>${b.crs??"—"}</td>${n(b)}<td><b>${st(b)}</b></td></tr>`,B.slice().sort((a,b)=>(a.crs||9)-(b.crs||9)))}</div>`); }
-function dOdds(){ const S=SNAP; if(!S.odds.length) return V(empty("オッズはまだ取れていません",esc(S.A.odds||"")));
+/* 2027-01-02i: 全部の券種のオッズ。3連単以外は、その券種を押したときだけ公式のページを1枚取る(2連単と2連複、単勝と複勝は同じページ)。
+   表はマスの位置で読む(縦横の結合をほどいて、列の位置=1つ目の艇、オッズの左=残りの艇)。点数と 1÷オッズ の合計が合わなければ出さない */
+const OK=[["3t","3連単"],["3f","3連複"],["2t","2連単"],["2f","2連複"],["k","拡連複"],["tf","単勝・複勝"]], OPG={"3f":"odds3f","2t":"odds2tf","2f":"odds2tf",k:"oddsk",tf:"oddstf"};
+let OT="3t", OX={};
+function oGrid(t){ const G=[]; [...t.querySelectorAll("tr")].forEach((tr,y)=>{ G[y]=G[y]||[]; let x=0; [...tr.children].forEach(c=>{ while(G[y][x]) x++; const cs=+c.getAttribute("colspan")||1, rs=+c.getAttribute("rowspan")||1; for(let i=0;i<rs;i++) for(let j=0;j<cs;j++){ (G[y+i]=G[y+i]||[])[x+j]={t:c.textContent.replace(/\s+/g,""),o:/oddsPoint/.test(c.className)}; } x+=cs; }); }); return G; }
+const oNum=t=>{ const m=String(t).match(/^(\d+(?:\.\d+)?)(?:[-~〜－](\d+(?:\.\d+)?))?$/); return m?[+m[1],m[2]?+m[2]:null]:null; };
+function oTable(t,n,ord,exc){ const G=oGrid(t), W0=Math.max(...G.map(g=>g.length)), w=n===3?3:2, L={}; if(W0%w) return null;
+  G.forEach(g=>g.forEach((c,x)=>{ if(!c||!c.o) return; const z=oNum(c.t); if(x%w!==w-1) { L.bad=1; return; } const k=[Math.floor(x/w)+1,...g.slice(x-w+1,x).map(q=>+((q||{}).t))]; if(k.some(q=>!(q>=1&&q<=6))||new Set(k).size!==n){ if(z) L.bad=1; return; } if(!ord&&k.some((q,i)=>i&&q<=k[i-1])){ L.bad=1; return; } if(z) L[k.join(ord?"-":"=")]=z; }));
+  if(L.bad) return null; return oCheck(Object.entries(L).map(([c,z])=>({c,o:z[0],h:z[1]})),n===3?[20,10,4]:ord?[30,20,12]:[15,10,6],exc); }
+function oCheck(L,N,exc){ if(!N.includes(L.length)) return null; if(exc&&L.every(x=>x.o>0)){ const s=L.reduce((a,x)=>a+1/x.o,0); if(s<1.1||s>1.6) return null; } return L.sort((a,b)=>(a.o||1e9)-(b.o||1e9)); }
+function oParse(pg,html){ const d=new DOMParser().parseFromString(html,"text/html"), T=[...d.querySelectorAll("table")].filter(t=>t.querySelectorAll("td[class*=oddsPoint]").length>=4&&!t.querySelector("table"));
+  if(pg==="odds3f") return {"3f":T[0]&&oTable(T[0],3,0,1)}; if(pg==="oddsk") return {k:T[0]&&oTable(T[0],2,0,0)}; if(pg==="odds2tf") return {"2t":T[0]&&oTable(T[0],2,1,1),"2f":T[1]&&oTable(T[1],2,0,1)};
+  const one=(t,e)=>{ if(!t) return null; const L=[]; t.querySelectorAll("tr").forEach(tr=>{ const b=tr.querySelector("td[class*=boatColor]"), o=tr.querySelector("td[class*=oddsPoint]"), z=o&&oNum(o.textContent.replace(/\s+/g,"")); if(b&&z) L.push({c:b.textContent.trim(),o:z[0],h:z[1]}); }); return oCheck(L,[6,5,4],e); };
+  return {t:one(T[0],1),f:one(T[1],0)}; }
+function oP(ty,c){ const p=SNAP.u&&SNAP.u.p; if(!p) return null; const k=c.split(/[-=]/); let s=0; for(const q in p){ const a=q.split("-"); if(ty==="t"?a[0]===k[0]:ty==="f"?a[0]===k[0]||a[1]===k[0]:ty==="2t"?a[0]===k[0]&&a[1]===k[1]:ty==="2f"?k.includes(a[0])&&k.includes(a[1]):k.every(z=>a.includes(z))) s+=p[q]; } return s; }
+function oLoad(pg){ const k=`${SNAP.k}/${pg}`; if(OX[k]) return OX[k]; const e=OX[k]={st:"…"}, [v,r]=SNAP.k.split("-"), u=`https://www.boatrace.jp/owpc/pc/race/${pg}?rno=${+r}&jcd=${String(v).padStart(2,"0")}&hd=${ymd()}`;
+  W.pageGet(u,{done:!!W.__raceDone&&W.__raceDone()}).then(h=>{ e.st="ok"; e.at=hm(rnow()); e.none=/データがありません/.test(h); e.d=e.none?{}:oParse(pg,h); },x=>{ e.st=x.message||"取れませんでした"; }).then(()=>{ if(P.p==="race"&&P.t==="odds"&&OX[k]===e) draw(true); });
+  return e; }
+function dOdds(){ const chips=`<div class="chips" role="group" aria-label="券種">${OK.map(([a,b])=>`<button data-act="ot" data-v="${a}" aria-pressed="${OT===a}">${b}</button>`).join("")}</div>`; if(OT==="3t") return dOdds3(chips);
+  const pg=OPG[OT], e=oLoad(pg), url=`https://www.boatrace.jp/owpc/pc/race/${pg}?rno=${P.r}&jcd=${String(P.v).padStart(2,"0")}&hd=${ymd()}`, off=`<a class="btn" target="_blank" rel="noopener" href="${url}">公式のオッズを開く</a>`;
+  if(e.st==="…") return V(chips+'<p class="msg">取得しています…</p>'); if(e.st!=="ok") return V(chips+empty("オッズを取れませんでした",esc(e.st),off)); if(e.none) return V(chips+empty("オッズはまだ出ていません"));
+  const od=x=>!(x.o>0)?"—":(x.o>=100?x.o.toFixed(0):x.o.toFixed(1))+(x.h?`〜${x.h.toFixed(1)}`:"")+"倍", tk2=c=>c.includes("=")?`<span class="tk">${c.split("=").map(n=>`<i class="b${n}">${n}</i>`).join('<small style="color:var(--faint);padding:0 1px">=</small>')}</span>`:tk(c);
+  const box=(ty,L,h)=>!L?empty(`${h||"オッズ"}を読み取れませんでした`,"点数や合計が合わないので、間違った数字を出さないように止めています。",off):`<div class="cd">${h?`<h2>${h}</h2>`:""}${L.map((x,i)=>{ const q=oP(ty,x.c); return `<div class="or"><span class="k">${i+1}</span>${tk2(x.c)}<span class="o">${od(x)}</span><span class="r">${q!=null?(q*100).toFixed(1)+"%":""}</span></div>`; }).join("")}</div>`;
+  const nt={"3f":"%は、3艇が順番に関係なく3着までに入る確率","2t":"%は、1着と2着がその順番になる確率","2f":"%は、2艇が順番に関係なく2着までに入る確率",k:"%は、2艇とも3着までに入る確率。オッズは幅で出ます",tf:"%は、単勝が1着・複勝が2着までに入る確率。複勝のオッズは幅で出ます"}[OT];
+  V(chips+(OT==="tf"?box("t",e.d.t,"単勝")+box("f",e.d.f,"複勝"):box(OT,e.d[OT]))+`<p class="n">${DAY?"締切時の確定オッズ":`${e.at}に取得`}・人気順。${nt}です(3連単の確率を足したもの)。</p>`); }
+function dOdds3(chips){ const S=SNAP; if(!S.odds.length) return V(chips+empty("オッズはまだ取れていません",esc(S.A.odds||"")));
   const seg=`<div class="seg"><button data-act="om" data-v="n" aria-pressed="${OM==="n"}">人気順</button><button data-act="om" data-v="h" aria-pressed="${OM==="h"}">1着から</button></div>`, ev=S.odds.some(x=>x.r!=null), good=x=>x.r!=null&&x.r>=1.2;
   const note=`<p class="n">3連単・${DAY?"締切時の確定オッズ":`${S.at}に取得`}。%は「予想」の1着率と同じ元の、その目が出る確率です。${ev?"黄色は、判定用の割安度が1.2倍以上の目(基本の買い目と同じ計算)です。":"オリジナル展示がそろうと、割安な目に色がつきます。"}</p>`;
-  if(OM==="n") return V(seg+`<div class="cd">${S.odds.slice(0,40).map((x,i)=>`<div class="or"><span class="k">${i+1}</span>${tk(x.c)}<span class="o">${x.o>=100?x.o.toFixed(0):x.o.toFixed(1)}倍</span><span class="r${good(x)?" v":""}">${S.u&&S.u.p[x.c]!=null?(S.u.p[x.c]*100).toFixed(1)+"%":""}${good(x)?` 割安${x.r.toFixed(2)}`:""}</span></div>`).join("")}${note}</div>`);
+  if(OM==="n") return V(chips+seg+`<div class="cd">${S.odds.slice(0,40).map((x,i)=>`<div class="or"><span class="k">${i+1}</span>${tk(x.c)}<span class="o">${x.o>=100?x.o.toFixed(0):x.o.toFixed(1)}倍</span><span class="r${good(x)?" v":""}">${S.u&&S.u.p[x.c]!=null?(S.u.p[x.c]*100).toFixed(1)+"%":""}${good(x)?` 割安${x.r.toFixed(2)}`:""}</span></div>`).join("")}${note}</div>`);
   const m=Object.fromEntries(S.odds.map(x=>[x.c,x])), o=[1,2,3,4,5,6].filter(i=>i!==OH);
-  V(seg+`<div class="hd">${[1,2,3,4,5,6].map(i=>`<button class="b${i}" data-act="oh" data-v="${i}" aria-pressed="${i===OH}" aria-label="1着 ${i}号艇">${i}</button>`).join("")}</div><div class="cd"><table class="t og"><tr><th>3着＼2着</th>${o.map(j=>`<th><span class="bn b${j}" style="margin:auto;width:26px;height:26px;font-size:14px">${j}</span></th>`).join("")}</tr>${o.map(q=>`<tr><td><span class="bn b${q}" style="margin:auto;width:26px;height:26px;font-size:14px">${q}</span></td>${o.map(j=>{ const x=j===q?null:m[`${OH}-${j}-${q}`]; return `<td class="${x&&good(x)?"v":""}">${j===q?"":x?(x.o>=100?x.o.toFixed(0):x.o.toFixed(1)):"—"}</td>`; }).join("")}</tr>`).join("")}</table>${note}</div>`); }
+  V(chips+seg+`<div class="hd">${[1,2,3,4,5,6].map(i=>`<button class="b${i}" data-act="oh" data-v="${i}" aria-pressed="${i===OH}" aria-label="1着 ${i}号艇">${i}</button>`).join("")}</div><div class="cd"><table class="t og"><tr><th>3着＼2着</th>${o.map(j=>`<th><span class="bn b${j}" style="margin:auto;width:26px;height:26px;font-size:14px">${j}</span></th>`).join("")}</tr>${o.map(q=>`<tr><td><span class="bn b${q}" style="margin:auto;width:26px;height:26px;font-size:14px">${q}</span></td>${o.map(j=>{ const x=j===q?null:m[`${OH}-${j}-${q}`]; return `<td class="${x&&good(x)?"v":""}">${j===q?"":x?(x.o>=100?x.o.toFixed(0):x.o.toFixed(1)):"—"}</td>`; }).join("")}</tr>`).join("")}</table>${note}</div>`); }
 const lapG=y=>(W&&W.head8&&W.head8(y)?`<b style="color:var(--gold)">8年の頭</b> `:"")+(W&&W.lapGood&&W.lapGood(y)?`<b style="color:var(--gold)">一周3-4位</b> `:"");   /* 2026-12-29b: デスクの lapGood と同じ印 */
 const CN={"本線":"参考 本線","抑え":"参考 抑え","狙い":"参考 狙い","シミュ12":"シミュ12点","単勝":"単勝(AI)","単勝8":"単勝(8年)","複勝8":"複勝(8年)","2リード":"⏱2号艇リード(試し)","万舟":"万舟狙い","ガチ":"ガチガチ"};
 /* 2026-12-29f: 「予想」タブに参考買い目(本線・抑え・狙い)。中のデスクの「基本の買い目」の下(「補正後の1着率」の前。見つからなければ判定の一番下)に置く。デスクが描き直すと消えるので、描くたびに無ければ作る(中継の判定で出た目。締切10分前ごろ) */
@@ -442,11 +472,11 @@ function dUgoki(){ if(!MV){ mvLoad(); return MVE==="x"?V(empty("読み込めま�
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-02g${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-02i${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}<br>${tmLine()}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; if(SKIP&&b.closest("#view")){ SKIP=0; return; } SKIP=0; ACT=1; setTimeout(()=>{ ACT=0; },0); const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
-  if(a==="mode"){ VMODE=v; ls.set("kyoteiAppList",v); draw(); } else if(a==="om"){ OM=v; draw(); } else if(a==="oh"){ OH=+v; draw(); } else if(a==="nc"){ const x=(document.querySelector(".chips")||{}).scrollLeft||0; if(!v) NC.clear(); else { NC.has(v)?NC.delete(v):NC.add(v); if(NC.size===NCS.length) NC.clear(); } ls.set("kyoteiAppNc",[...NC]); draw(); const c=document.querySelector(".chips"); if(c) c.scrollLeft=x; }
+  if(a==="mode"){ VMODE=v; ls.set("kyoteiAppList",v); draw(); } else if(a==="om"){ OM=v; draw(); } else if(a==="ot"){ OT=v; draw(); } else if(a==="oh"){ OH=+v; draw(); } else if(a==="nc"){ const x=(document.querySelector(".chips")||{}).scrollLeft||0; if(!v) NC.clear(); else { NC.has(v)?NC.delete(v):NC.add(v); if(NC.size===NCS.length) NC.clear(); } ls.set("kyoteiAppNc",[...NC]); draw(); const c=document.querySelector(".chips"); if(c) c.scrollLeft=x; }
   else if(a==="day") setDay(v); else if(a==="al"){ AO.has(v)?AO.delete(v):AO.add(v); ls.set("kyoteiAppAl",[...AO]); draw(); }
   else if(a==="retry"){ if(!W) reDesk().catch(()=>{}); if(P.p==="race"){ LERR=""; openRace(P.v,P.r,true); } else { ERR=""; draw(); load(true).catch(x=>{ ERR=x.message; draw(); }); } }
   else if(a==="appmode"){ try{ const on=localStorage.getItem("kyoteiAppMode")==="1"; on?localStorage.removeItem("kyoteiAppMode"):localStorage.setItem("kyoteiAppMode","1"); }catch(x){} draw(); }

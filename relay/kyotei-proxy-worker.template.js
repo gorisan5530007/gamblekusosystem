@@ -64,6 +64,8 @@ export default {
     try { target = new URL(u.searchParams.get("url") || ""); } catch (e) { return new Response("bad url", { status: 400, headers: cors }); }
     if (target.protocol !== "https:" || !ALLOW.includes(target.hostname)) return new Response("not allowed", { status: 403, headers: cors });
 
+    /* 2027-01-02: 前の日までのページは1時間、出走表は5分使い回す。ほかは今までどおり15秒 */
+    const hd0 = /[?&]hd=(\d{8})/.exec(target.search), keep = hd0 && hd0[1] < jst().ymd ? 3600 : /\/racelist$/.test(target.pathname) ? 300 : 15;
     let r, body = "", lastErr = "";
     for (let i = 0; i < 3; i++) {            // 公式サイトが一時的に断ったときのために2回までやり直す(断られた結果は使い回さない)
       try {
@@ -71,11 +73,11 @@ export default {
         const t2 = new URL(target.toString());
         if (i > 0) t2.searchParams.set("_", String(Date.now()));
         const hd = target.hostname === "www.boatrace.jp" ? HEADERS : { ...HEADERS, "Referer": target.origin + "/" };
-        r = await fetch(t2.toString(), { headers: hd, redirect: "follow", cf: { cacheTtlByStatus: { "200-299": 15, "300-599": 0 }, cacheEverything: true } });
+        r = await fetch(t2.toString(), { headers: hd, redirect: "follow", cf: { cacheTtlByStatus: { "200-299": keep, "300-599": 0 }, cacheEverything: true } });
         body = await r.text();
-        if (r.ok) break;
+        if (r.ok || (target.hostname === "race.boatcast.jp" && (r.status === 403 || r.status === 404))) break;   // 2027-01-02: BOATCAST の403は「まだ出ていない」の意味。やり直して待たせない
       } catch (e) { lastErr = String(e); }
-      await new Promise(res => setTimeout(res, 800 * (i + 1)));
+      if (i < 2) await new Promise(res => setTimeout(res, 800 * (i + 1)));
     }
     const h = { ...cors, "Content-Type": "text/html; charset=utf-8" };
     if (!r) return new Response("upstream error " + lastErr, { status: 502, headers: { ...h, "X-Upstream-Status": "0" } });

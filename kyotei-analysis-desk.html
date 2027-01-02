@@ -1205,7 +1205,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2027-01-02a</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2027-01-02b</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -3953,6 +3953,7 @@ async function fetchOriten(get,vCode,rNo,dYmd,progText){
   const b=await fetchOritenBoatcast(get,vCode,rNo,dYmd,progText);
   if(b==="ok"||/中継が古い版/.test(b)&&!ORITEN_SITES[vCode]) return b==="ok"?"ok(BOATCAST)":b;
   const S=ORITEN_SITES[vCode]; if(!S) return b;
+  { const t=await window.__chokuP; if(t&&(t.match(/(^|[^\d.])[67]\.\d{2}(?!\d)/g)||[]).length<4) return b; }   /* 2027-01-02b: 展示タイムがまだ出ていないレースは、各場のサイトまで見に行かない */
   const today=new Date(); const tY=`${today.getFullYear()}${String(today.getMonth()+1).padStart(2,"0")}${String(today.getDate()).padStart(2,"0")}`;
   if(S.today&&dYmd!==tY) return `${S.n}は当日分のみ公開`;
   let h; try{ h=await get(S.u(dYmd,rNo)); }catch(e){ return /403|not allowed/.test(e.message)?"中継が古い版です(kyotei-proxy-worker.js を貼り直してください)":e.message; }
@@ -4544,7 +4545,7 @@ let RES=null, resTimer=null;
 async function resLoad(){
   const m=document.getElementById("resMsg");
   m.textContent="読み込み中…"; m.className="msg";   /* 2026-12-16: 押したのがわかるように・止まったら20秒であきらめる */
-  try{ RES=await Promise.race([pushCall("results=1"), new Promise((_,rj)=>setTimeout(()=>rj(new Error("20秒たっても返事がありません")),20000))]); m.textContent=`${RES.now} 時点`; m.className="msg ok"; resRender(); try{ alRender(); }catch(e){ console.warn(e); } }
+  try{ RES=await Promise.race([pushCall("results=1"), new Promise((_,rj)=>setTimeout(()=>rj(new Error("20秒たっても返事がありません")),20000))]); window.__resAt=Date.now(); m.textContent=`${RES.now} 時点`; m.className="msg ok"; resRender(); try{ alRender(); }catch(e){ console.warn(e); } }
   catch(e){ m.textContent="取れませんでした: "+e.message; m.className="msg err"; }
 }
 /* 2026-12-31c: アラートの一覧。材料は中継の ?results の al(alertsOf)。過去の数字は 2025-03〜2026-12-13・単勝・確定払戻 */
@@ -4768,23 +4769,40 @@ function tsuBoxHtml(E){ const L=tsuRows(); if(!L.length) return "";
     +L.map(x=>{ const o=parseFloat((oddsMap||{})[x.c]), ev=T&&E.ratio&&E.ratio[x.c]?E.ratio[x.c]/T:null;
       return `<div class="vd-note" style="margin-top:4px"><b>${x.cat}</b> ${tkHtml(x.c,1)} ${(+x.o).toFixed(1)}倍・期待値${(+x.ev).toFixed(2)} → 今 ${o>0?o.toFixed(1)+"倍":"—"}${ev?"・期待値"+ev.toFixed(2):""} ${ok(x)?"条件内":"条件から外れた"}</div>`; }).join("")
     +`<div class="vd-note" style="margin-top:4px">通知・note・成績は、締切13〜10分前の1回の判定で決めた上の目です。下のカードは今の材料での判定で、${n===L.length?"結果は同じです":"期待値0.9などの線ぎりぎりの目は、オッズや直前情報の小さな差で入れ替わります"}。</div></div>`; }
+/* 2027-01-02b: 取得を速くする。
+   ・同じページを何度も取りに行かない: 出走表は30分、終わったレース(締切10分後〜・過去の日)のページは全部、開いている間は取っておく。直前情報とオッズは締切前なら毎回新しく取る
+   ・先に取っておいたページ(prefetchRace)は40秒以内なら1回だけ使う
+   ・アプリ版が別のレースに切り替えたら待つのをやめる(stopFetch)。↻ を押したときは取り直す(__pgForce) */
+const PGC=new Map();
+function pageGet(url,o){ o=o||{}; const c=PGC.get(url), age=c?Date.now()-c.at:0;
+  if(c&&!o.fresh&&(c.pend||c.done||(/\/racelist\?/.test(url)&&c.ok&&age<18e5)||(c.pre&&age<40000))){ if(!o.pre) c.pre=0; c.hit=1; return c.p; }
+  const pu=(document.getElementById("proxyUrl").value||"").trim().replace(/\/$/,""), pk=(document.getElementById("proxyKey").value||"").trim(), e={at:Date.now(),pend:1,pre:o.pre?1:0,ok:0,done:0,ms:0};
+  e.p=(async()=>{ let r;
+    try{ r=await fetch(`${pu}/?key=${encodeURIComponent(pk)}&url=${encodeURIComponent(url)}&t=${Date.now()}`,{cache:"no-store"}); }
+    catch(x){ throw new Error("中継につながりません(URLを確認)"); }
+    const up=r.headers.get("X-Upstream-Status"), ver=r.headers.get("X-Proxy-Version");
+    if(r.status===401) throw new Error("鍵が違います");
+    if(r.status===502){ const x=new Error("公式サイトに断られました("+(up||"?")+")。少し待ってもう一度"); x.none=/^40[34]$/.test(up||"")&&/boatcast/.test(url); throw x; }
+    if(!r.ok) throw new Error(ver?("取得に失敗しました("+r.status+")"):("取得に失敗しました("+r.status+")。中継が古い版です。kyotei-proxy-worker.js を貼り直してください"));
+    if(/\/owsp\//.test(r.headers.get("X-Final-Url")||"")) throw new Error("スマホ版に転送されました。中継を新しい版に貼り直してください");
+    const t=await r.text(); e.ok=t&&!/データがありません/.test(t)?1:0; e.done=e.ok&&o.done?1:0; return t; })();
+  e.p.then(()=>{ e.pend=0; e.ms=Date.now()-e.at; },x=>{ e.pend=0; e.ms=Date.now()-e.at; if(!x.none&&PGC.get(url)===e) PGC.delete(url); });
+  PGC.delete(url); PGC.set(url,e); if(PGC.size>40) PGC.delete(PGC.keys().next().value);
+  return e.p; }
+const oriUrl=(v,r,d)=>{ const jo=String(v).padStart(2,"0"); return `https://race.boatcast.jp/txt/${jo}/bc_oriten_${d}_${jo}_${String(r).padStart(2,"0")}.txt`; };
+function prefetchRace(v,r,d){ if(!pushCfg()) return; const q=`?rno=${+r}&jcd=${String(v).padStart(2,"0")}&hd=${d}`, b="https://www.boatrace.jp/owpc/pc/race/";
+  [b+"odds3t"+q,b+"beforeinfo"+q,b+"racelist"+q,+v===3?"":oriUrl(v,r,d)].forEach((u,i)=>{ if(u) setTimeout(()=>{ pageGet(u,{pre:1}).catch(()=>{}); },100*i); }); }
+let fcStop=null; function stopFetch(){ if(fcStop) fcStop(); }
 async function autoFetchCombo(andJudge){
   const msg=document.getElementById("autoMsg"), put=(t,ok)=>{ msg.textContent=t; msg.className="msg "+(ok?"ok":"err"); };
   const pu=(document.getElementById("proxyUrl").value||"").trim().replace(/\/$/,""), pk=(document.getElementById("proxyKey").value||"").trim();
   if(!pu){ put("先に「自動取得の設定」で中継のURLと鍵を入れてください",false); document.getElementById("proxyBox")?.setAttribute("open",""); return; }
   const U=comboUrls(); if(!U){ put("会場・R・開催日を選んでください",false); return; }
   saveProxy();
-  const get=async url=>{
-    let r;
-    try{ r=await fetch(`${pu}/?key=${encodeURIComponent(pk)}&url=${encodeURIComponent(url)}&t=${Date.now()}`,{cache:"no-store"}); }
-    catch(e){ throw new Error("中継につながりません(URLを確認)"); }
-    const up=r.headers.get("X-Upstream-Status"), ver=r.headers.get("X-Proxy-Version");
-    if(r.status===401) throw new Error("鍵が違います");
-    if(r.status===502) throw new Error("公式サイトに断られました("+(up||"?")+")。少し待ってもう一度");
-    if(!r.ok) throw new Error(ver?("取得に失敗しました("+r.status+")"):("取得に失敗しました("+r.status+")。中継が古い版です。kyotei-proxy-worker.js を貼り直してください"));
-    const fin=r.headers.get("X-Final-Url")||"";
-    if(/\/owsp\//.test(fin)) throw new Error("スマホ版に転送されました。中継を新しい版に貼り直してください");
-    return r.text(); };
+  const t0=Date.now(), force=!!window.__pgForce; window.__pgForce=false; window.__fcStopped=false;
+  const stopP=new Promise((_,ng)=>{ fcStop=()=>{ window.__fcStopped=true; ng(new Error("中止しました")); }; }); stopP.catch(()=>{});
+  const done0=()=>{ try{ return (((document.getElementById("comboDate2")||{}).value||"").replace(/-/g,"")<todayYmd())||!!(window.__raceDone&&window.__raceDone()); }catch(e){ return false; } }, isDone=done0();
+  const get=(url,fresh)=>Promise.race([pageGet(url,{fresh,done:isDone}),stopP]);
   put("取得中…",true);
   const res={};
   origData=[null,null,null,null,null,null]; document.getElementById("paste4").value=""; (document.getElementById("origTable")||{}).innerHTML="";   /* 前のレースのオリジナル展示を残さない */
@@ -4793,13 +4811,18 @@ async function autoFetchCombo(andJudge){
   const labK={prog:"出走表",choku:"直前情報",odds:"直前オッズ"};
   const vC0=VENCODE[(document.getElementById("comboVenue")||{}).value], rN0=+(document.getElementById("comboRno")||{}).value, dY0=((document.getElementById("comboDate2")||{}).value||"").replace(/-/g,"");
   let oriP=null;
+  /* 2027-01-02b: オリジナル展示は出走表を待たずに取り始める(名前の照合はあとで)。通知した目も、判定のあとではなく今のうちに読んでおく */
+  if(force) [U.prog,U.choku,U.odds,vC0?oriUrl(vC0,rN0,dY0):""].forEach(u=>{ const c=PGC.get(u); if(c&&!c.pend) PGC.delete(u); });
+  if(vC0&&+vC0!==3) pageGet(oriUrl(vC0,rN0,dY0),{pre:1,done:isDone}).catch(()=>{});
+  let chokuOk; window.__chokuP=new Promise(ok=>{ chokuOk=ok; });
+  const resP=pushCfg()&&(!RES||String(RES.ymd)!==dY0||Date.now()-(window.__resAt||0)>90000)?resLoad():null;
   const KS=[["prog","comboProg"],["choku","comboChoku"],["odds","comboFinal"]];
   KS.forEach(([k,id])=>{ document.getElementById(id).value=""; });   /* 前のレースの中身が残って別レースで判定しないよう、先に空にする */
   await Promise.all(KS.map(async ([k,id],ix)=>{
-    if(ix) await new Promise(r=>setTimeout(r,200*ix));
+    if(ix<2&&!PGC.has(U[k])) await new Promise(r=>setTimeout(r,ix?100:200));   /* 一番重いオッズから */
     try{ let h=null, err=null;
       for(let i=0;i<3&&h===null;i++){   /* 公式サイトがときどき断るので、間をあけて3回まで */
-        try{ h=await get(U[k]); }catch(e){ err=e; if(!/断られ/.test(e.message)) break; put(`${labK[k]}: 断られたのでやり直し中…(${i+1}回目)`,true); await new Promise(r=>setTimeout(r,1500*(i+1)+400*ix)); }
+        try{ h=await get(U[k],i>0); }catch(e){ err=e; if(!/断られ/.test(e.message)) break; put(`${labK[k]}: 断られたのでやり直し中…(${i+1}回目)`,true); await new Promise(r=>setTimeout(r,1500*(i+1)+400*ix)); }
       }
       if(h===null) throw err;
       res[k]=/データがありません/.test(h)?"まだ出ていません":"ok";
@@ -4809,15 +4832,18 @@ async function autoFetchCombo(andJudge){
         if(k==="odds"&&!/\d+\.\d/.test(t)) res[k]="まだ出ていません";
       } }
     catch(e){ res[k]=e.message; }
+    if(k==="choku") chokuOk(res[k]==="ok"?document.getElementById(id).value:/まだ/.test(res[k])?"-":"");
     if(k==="prog"&&vC0){ window.__oritenLast=null; oriP=fetchOriten(get,vC0,rN0,dY0,document.getElementById("comboProg").value).catch(e=>e.message); }
   }));
   { const r0={prog:res.prog,choku:res.choku,odds:res.odds}; Object.keys(res).forEach(k=>delete res[k]); Object.assign(res,r0);   /* 表示の順番をそろえる */
     if(oriP){ put("オリジナル展示を取得中…",true); res.ori=await oriP; } }
+  if(window.__fcStopped){ put("中止しました",false); return; }
+  { const m=u=>{ const c=PGC.get(u); return c?[c.ms,c.at<t0?1:0]:null; }, oc=PGC.get(U.odds); window.__oddsAt=oc?oc.at:Date.now(); window.__tm={prog:m(U.prog),choku:m(U.choku),odds:m(U.odds),ori:m(oriUrl(vC0,rN0,dY0)),get:Date.now()-t0}; }
   const lab={prog:"出走表",choku:"直前情報",odds:"直前オッズ",ori:"オリジナル展示"};
   const okAll=res.prog==="ok";
   window.__lastAuto=res;
   put(Object.keys(res).map(k=>`${lab[k]}: ${/^ok/.test(res[k])?"取得しました"+(res[k].slice(2)||""):res[k]}`).join(" / ")+` (${new Date().toLocaleTimeString("ja-JP",{hour:"2-digit",minute:"2-digit",second:"2-digit"})})`,okAll);
-  if(andJudge && okAll){ await Promise.race([Promise.allSettled([deskSync(),pushCfg()?resLoad():null]),new Promise(r=>setTimeout(r,6000))]); runComboJudge(); }   /* 2026-12-28g: 今日のデータと、通知した目を確かめてから判定する */
+  if(andJudge && okAll){ await Promise.race([Promise.allSettled([deskSync(),resP]),new Promise(r=>setTimeout(r,6000))]); if(window.__fcStopped) return; const t1=Date.now(); runComboJudge(); Object.assign(window.__tm,{wait:t1-t0-window.__tm.get,calc:Date.now()-t1,all:Date.now()-t0}); }   /* 2026-12-28g: 今日のデータと、通知した目を確かめてから判定する */
 }
 
 /* レース場データ(公式サイトの「ボートレース場データ」と同じ項目を手元のデータから集計) */
