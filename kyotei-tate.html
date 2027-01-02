@@ -124,10 +124,9 @@ html.tate{background:#070c17;min-height:100%}html.tate,html.tate body{width:720p
 .tate #flash .ch{width:300px;height:300px;margin:-190px auto 8px}
 /* 2027-01-02: 画面の切り替え */
 .pgTab{display:flex;gap:6px;margin:0 0 8px}.pgTab span{font-size:14px;font-weight:700;color:var(--mut);padding:2px 10px;border-radius:12px;background:#0d1628;white-space:nowrap}.pgTab .on{background:#37c0d6;color:#071018}
-.pgT{width:100%;border-collapse:collapse;text-align:center;font-size:19px;font-variant-numeric:tabular-nums;animation:pgin .4s}.pgT th{font-size:13px;color:var(--mut);padding:2px 0;white-space:nowrap}.pgT td{border-top:1px solid var(--line);padding:4px 2px;height:36px}.pgT td:first-child{text-align:left;white-space:nowrap}.pgT .sum td{font-weight:900;font-size:17px;border-top:2px solid var(--line);color:var(--mut)}.pgT.mk{font-size:26px}.pgM{font-size:29px;font-weight:900;line-height:1}.pgR{font-size:14px;font-weight:900;color:var(--ok);margin-left:6px}
-.pgN{font-size:14px;color:var(--mut);margin-top:7px}.pgK{animation:pgin .4s}.pgK .r{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 0}.pgK .k{width:168px;flex:none;font-size:21px;line-height:1.2}.pgK .k span{display:block;color:var(--gold);font-weight:900}.pgK .s{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.pgK .s small{font-size:13px;color:var(--mut)}.pgK .s span{display:flex;align-items:center;gap:4px}.pgK .s i{font-style:normal;font-size:19px;font-weight:900}
+.pgT{width:100%;border-collapse:collapse;text-align:center;font-size:19px;font-variant-numeric:tabular-nums}.pgT th{font-size:13px;color:var(--mut);padding:2px 0;white-space:nowrap}.pgT td{border-top:1px solid var(--line);padding:4px 2px;height:36px}.pgT td:first-child{text-align:left;white-space:nowrap}.pgT .sum td{font-weight:900;font-size:17px;border-top:2px solid var(--line);color:var(--mut)}.pgT.mk{font-size:26px}.pgM{font-size:29px;font-weight:900;line-height:1}.pgR{font-size:14px;font-weight:900;color:var(--ok);margin-left:6px}
+.pgN{font-size:14px;color:var(--mut);margin-top:7px}.pgK .r{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 0}.pgK .k{width:168px;flex:none;font-size:21px;line-height:1.2}.pgK .k span{display:block;color:var(--gold);font-weight:900}.pgK .s{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.pgK .s small{font-size:13px;color:var(--mut)}.pgK .s span{display:flex;align-items:center;gap:4px}.pgK .s i{font-style:normal;font-size:19px;font-weight:900}
 .tate .pgTab span{font-size:16px;padding:3px 13px}.tate .pgT{font-size:22px}.tate .pgT th{font-size:15px}.tate .pgT td{height:38px;padding:3px 2px}.tate .pgT .sum td{font-size:19px}.tate .pgT.mk{font-size:26px}.tate .pgT.mk td{height:36px;padding:1px 2px}.tate .pgT.mk .pgM{font-size:27px}.pgT td:first-child{line-height:1}.pgT .boat,.pgK .boat{width:30px!important;height:30px!important;font-size:19px!important;vertical-align:middle}.tate .pgN{font-size:15px}.tate .pgK .k{width:176px;font-size:23px}.tate .pgK .s{gap:16px}.tate .pgK .s i{font-size:23px}
-@keyframes pgin{from{opacity:0;transform:translateY(8px)}}
 </style>
 <script>document.documentElement.classList.add("tate");   /* 2026-12-30: iPhone のスクリーンキャストで流す縦の画面。中身は kyotei-live.html(枝 tate)と同じ */
 (() => { let w = null; const on = async () => { try { if (document.visibilityState === "visible" && navigator.wakeLock && (!w || w.released)) w = await navigator.wakeLock.request("screen"); } catch (e) {} }; on(); addEventListener("visibilitychange", on); addEventListener("pointerdown", on); })();</script>
@@ -188,6 +187,8 @@ async function load() {
   } catch (e) { if (!D) { $("latestBody").textContent = "データを待っています…"; setTimeout(load, 5000); } }
 }
 
+/* 2027-01-02: 中身が同じなら描き直さない(毎秒の残り時間のために枠ごと作り直していて、ちらついていた)。変わったら true */
+function setH(el, h) { if (el._h === h) return false; el._h = h; el.innerHTML = h; return true; }
 function renderAll() { renderLatest(); renderPin(); renderNext(); renderScore(); renderTicker(); checkHits(); sfxCheck(); m1Check(); }
 
 /* 2027-01-01: 買い目の理由。艇ごとの1着の見込み(棒)と、ありそうな形を言葉で。数字は中継の whyOf(オッズ+オリ展から計算)。決まり手の出方は約44万レースの平均で、枠なりのときの目安 */
@@ -245,12 +246,12 @@ function charaSay(p) {   // 2027-01-01: 1着の見込みから一言。結果が
 }
 function renderLatest() {
   const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
-  if (!p) { $("side").style.display = "none"; $("latestBody").innerHTML = `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`; return; }
-  let h = `<div class="race">${esc(p.ven)} ${p.r}R<small>締切 ${p.dl}・判定 ${p.at}</small></div><div class="cd">${p.win ? `結果 ${p.win}(${yen(p.winPay)})` : esc(left(p.dl))}</div>`;
+  if (!p) { $("side").style.display = "none"; setH($("latestBody"), `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`); return; }
+  let h = `<div class="race">${esc(p.ven)} ${p.r}R<small>締切 ${p.dl}・判定 ${p.at}</small></div><div class="cd" id="cdT">&nbsp;</div>`; const cd = p.win ? `結果 ${p.win}(${yen(p.winPay)})` : left(p.dl), put = h => { const ch = setH($("latestBody"), h), c = $("cdT"); if (c && c.textContent !== cd) c.textContent = cd; return ch; };
   const pgL = RACE ? [0] : pgList(p), pgk = p.v + "-" + p.r; if (pgk !== PGK) { PGK = pgk; PG = 0; PGT = Date.now(); }   // 新しいレースは買い目から
   const pg = PGQ !== null ? (pgL.includes(+PGQ) ? +PGQ : 0) : pgL.includes(PG) ? PG : 0;
   if (pgL.length > 1) h += `<div class="pgTab">${pgL.map(n => `<span class="${n === pg ? "on" : ""}">${PGN[n]}</span>`).join("")}</div>`;
-  if (pg) { renderSide(p); $("latestBody").innerHTML = h + pgHtml(p, pg); $("charaT").textContent = pgSay(p, pg); $("latestBody").className = ""; fitLatest(); return; }
+  if (pg) { renderSide(p); const ch = put(h + pgHtml(p, pg)), t = pgSay(p, pg); if ($("charaT").textContent !== t) $("charaT").textContent = t; if (ch) { $("latestBody").className = ""; fitLatest(); } return; }
   let any = false;
   for (const cat of FREE) { const L = p.free.filter(t => t.cat === cat); if (!L.length) continue; any = true;
     h += `<div class="cat"><span class="tag t-${cat}">${cat === "万舟" ? "万舟狙い" : cat === "ガチ" ? "ガチガチ" : cat}</span><span style="color:var(--mut);font-size:13px">${L.length}点</span></div><div class="combos">` +
@@ -267,7 +268,7 @@ function renderLatest() {
   if (prev.length) h += `<div data-prev="1" class="ttl" style="margin-top:14px"><span class="dot" style="background:var(--mut)"></span>ひとつ前までの予想</div>` + prev.map(q => {
     const f = FREE.map(cat => { const L = q.free.filter(t => t.cat === cat); return L.length ? `<span class="tag t-${cat}" style="font-size:11px">${cat === "万舟" ? "万舟" : cat === "ガチ" ? "ガチガチ" : cat}</span>` + L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : ""; }).join("");
     return `<div data-prev="1" class="small" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:5px 0;border-bottom:1px solid var(--line);font-size:15px"><b style="min-width:80px">${esc(q.ven)}${q.r}R</b>${f || (q.paid.length ? "" : q.ref && q.ref.h.length ? `<span class="tag t-本線" style="font-size:11px">本線</span>` + q.ref.h.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("") : `<span style="color:var(--mut)">見送り</span>`)}${q.pp && q.pp.length ? q.pp.map(g => `<span class="tag" style="font-size:11px;background:var(--gold);color:#1c1c1c">${esc(g.cat)}</span>` + g.L.map(t => `<span class="cb${t.hit ? " hit" : ""}" style="padding:1px 4px;gap:2px">${boats(t.c)}</span>`).join("")).join("") : q.paid.length ? `<span style="color:var(--gold);font-weight:900">${q.paid.join("・")}あり→note</span>` : ""}${q.win ? `<span style="margin-left:auto;color:var(--mut)">結果 ${q.win}${q.ref && q.ref.w ? (x => `<small style="color:${+q.win[0] === x ? "var(--ok)" : "#ff9a8a"}">　本命${x}号艇 ${Math.round(q.ref.w[x - 1])}%→${+q.win[0] === x ? "1着" : "負け"}</small>`)(q.ref.w.indexOf(Math.max(...q.ref.w)) + 1) : ""}</span>` : ""}</div>`; }).join("");
-  $("latestBody").innerHTML = h; $("charaT").textContent = charaSay(p);
+  const chg = put(h), say1 = charaSay(p); if ($("charaT").textContent !== say1) $("charaT").textContent = say1; if (!chg) return;
   $("latestBody").className = "";
   fitLatest();
 }
@@ -294,10 +295,10 @@ function renderSide(p) {
   const row = (t, sub) => `<div class="small" style="display:flex;align-items:center;gap:5px;padding:4px 5px;margin-top:4px;border-radius:7px;border:1px solid ${t.hit ? "var(--ok)" : "var(--line)"};background:${t.hit ? "#0f3a24" : "#0d1628"};white-space:nowrap"><span style="display:flex;gap:2px">${boats(t.c)}</span>${t.o ? `<span class="mono" style="font-size:13px;color:var(--mut)">${(+t.o).toFixed(1)}倍</span>` : ""}<span style="margin-left:auto">${t.hit ? `<b style="color:var(--ok);font-size:13px">的中${yen(t.pay)}</b>` : t.ev ? `<b class="mono" style="font-size:14px;color:${t.ev >= 1 ? "var(--ok)" : "#b79bf0"}">${(+t.ev).toFixed(2)}</b>` : ""}</span></div>`;
   const e = (p.ref && p.ref.e) || [], el = $("side"); if (!p.sim && !e.length) { el.style.display = "none"; return; }
   el.style.display = "block";
-  el.innerHTML = `<div class="ttl" style="margin-bottom:4px;white-space:nowrap"><span class="dot" style="background:#b79bf0"></span>参考 ${esc(p.ven)}${p.r}R<span style="margin-left:auto;font-size:12px">期待値</span></div>` +
+  setH(el, `<div class="ttl" style="margin-bottom:4px;white-space:nowrap"><span class="dot" style="background:#b79bf0"></span>参考 ${esc(p.ven)}${p.r}R<span style="margin-left:auto;font-size:12px">期待値</span></div>` +
     (p.sim ? simBox(p) : "") +
     (e.length ? `<div style="margin-top:7px"><span class="tag t-期待値" style="font-size:12px">期待値の高い順</span></div>` + e.map(t => row(t).replace('class="small"', 'class="small ev"')).join("") : "") +
-    `<div class="note" style="margin-top:6px;font-size:11px">1.00で100円が平均100円に戻る見込み</div>`;
+    `<div class="note" style="margin-top:6px;font-size:11px">1.00で100円が平均100円に戻る見込み</div>`);
 }
 
 /* 2026-12-27: noteの買い目(★★・★・◎)があるレースは、新しいレースの判定が出ても、レースの結果が出るまで真ん中の列に残す。
@@ -329,11 +330,11 @@ function renderNext() {
   const box = TATE ? 268 : 584, used = TATE ? 0 : ["pin", "side"].reduce((a, i) => a + ($(i).offsetHeight ? $(i).offsetHeight + 14 : 0), 0), nRow = Math.max(2, Math.min(8, Math.floor((box - used - 60) / (TATE ? 40 : 33))));   // ほかの枠が出ている分だけ行を減らす
   const nm = YMD ? 0 : nowMin();
   const L = (D.races || []).filter(x => x.m > nm - 0.5).sort((a, b) => a.m - b.m).slice(0, nRow);
-  if (!L.length) { $("nextT").innerHTML = `<tr><td style="color:var(--mut)">${(D.races || []).length ? "今日のレースはすべて終わりました。ご視聴ありがとうございました!" : "今日のレース一覧を待っています…"}</td></tr>`; return; }
+  if (!L.length) { setH($("nextT"), `<tr><td style="color:var(--mut)">${(D.races || []).length ? "今日のレースはすべて終わりました。ご視聴ありがとうございました!" : "今日のレース一覧を待っています…"}</td></tr>`); return; }
   const P = Object.fromEntries((D.picks || []).map(p => [`${p.v}-${p.r}`, p]));
-  $("nextT").innerHTML = L.map(x => { const p = P[`${x.v}-${x.r}`]; const st = !x.judged ? `<span class="st st-w">判定待ち</span>` : p && p.paid.length ? `<span class="st st-s">${p.paid.join("・")}あり</span>` : p && p.free.length ? `<span class="st st-d">予想あり</span>` : p && p.ref ? `<span class="st st-d">参考あり</span>` : `<span class="st st-w">見送り</span>`;
+  setH($("nextT"), L.map(x => { const p = P[`${x.v}-${x.r}`]; const st = !x.judged ? `<span class="st st-w">判定待ち</span>` : p && p.paid.length ? `<span class="st st-s">${p.paid.join("・")}あり</span>` : p && p.free.length ? `<span class="st st-d">予想あり</span>` : p && p.ref ? `<span class="st st-d">参考あり</span>` : `<span class="st st-w">見送り</span>`;
     const lm = YMD ? "" : Math.max(0, Math.ceil(toMin(x.dl) - nm));   // 2026-12-19: 細くしたので「あと○分」だけ
-    return `<tr><td style="font-weight:900;white-space:nowrap">${esc(x.ven)}${x.r}R</td><td class="mono">${x.dl}</td><td class="r mono" style="color:var(--gold);white-space:nowrap">${YMD ? "" : lm ? `${lm}分` : "締切"}</td><td class="r">${st}</td></tr>`; }).join("");
+    return `<tr><td style="font-weight:900;white-space:nowrap">${esc(x.ven)}${x.r}R</td><td class="mono">${x.dl}</td><td class="r mono" style="color:var(--gold);white-space:nowrap">${YMD ? "" : lm ? `${lm}分` : "締切"}</td><td class="r">${st}</td></tr>`; }).join(""));
 }
 
 /* 2026-12-27: 成績は「今日」と「今月の累計(今日の分も入れる)」を15秒ごとに入れ替えて出す */
