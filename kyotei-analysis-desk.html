@@ -1205,7 +1205,7 @@ table.rlist tr.hit td{background:rgba(76,201,126,.10)}
 
 <footer>
   <b>データの保存</b> — 入力は自動で保存されます。手動で保存・復元・初期化するときはこちら。
-  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2027-01-02d</span></div>
+  <div class="data-btns"><button onclick="saveState()">保存</button><button onclick="loadState()">復元</button><button onclick="resetAll()">初期化</button><span class="hint" id="deskVer">版2027-01-02e</span></div>
   <b>モデルについて</b> — 開催場別のイン1着率をベースラインに、風向・風速・波高・安定板の有無で補正し、各艇のスコア(全国/当地勝率・モーター2連率・ボート2連率・展示タイム相対差・ST・級別・F持ち慎重化)を掛け合わせて1着率を推定。2着以下はPlackett-Luceモデルで展開して三連単120通りを確率化しています。「機力乖離」は選手能力を無視した機力・水面モデルと総合モデルの1着率差で、プラスに大きい艇は市場(選手人気)が見落としている可能性のある艇です。「コース実績(DB)」はファン手帳データ(2025/5〜2026/4の1年分・全1,653選手)から集計した「その選手×そのコース」の実測1着率(サンプル不足は経験ベイズで全国平均に収縮)で、登番の入力または出走表コピペで自動照合され、「コース実績」重みとしてモデルに反映されます。「分岐オッズ」は損益分岐点(1÷確率)で、実オッズがこれを上回る買い目のみ期待値プラスです。推奨投資は分数ケリー基準による理論値です。<br>
   <b>注意</b> — 競艇の控除率は約25%あり、いかなる手法も的中や利益を保証しません。部品交換・チルト・節間気配などの定性情報はモデル外です。余裕資金の範囲でご利用ください。データはこのブラウザ内にのみ保存されます(「保存」ボタン)。
 </footer>
@@ -4555,20 +4555,22 @@ const AL_N={1:"一周リード",2:"三拍子",3:"巻き返し",4:"隠れた足",
 const AL_D={1:["一周タイムが1位で、2位より0.3秒以上速い","90%(0.5秒以上なら94%)"],2:["全国勝率・モーター・一周が全部1位","90%"],3:["直近3走は4.5着以下でも、勝率と一周が2位以内","86%"],4:["一周は1位なのに、展示スタートが5〜6番目","88%"],5:["当地勝率と一周が両方1位","86%"]};
 const AL_T={S:["3つ以上重なった","95%(90〜100)"],A:["2つ重なった、または一周が0.5秒以上速い","90%(88〜91)"],B:["1つだけ","85%(83〜87)"]};
 let alShow=15, alOn=new Set(["S","A","注意"]);
-try{ const o=JSON.parse(localStorage.getItem("kyoteiAlOn")||"null"); if(Array.isArray(o)) alOn=new Set(o.filter(x=>["S","A","B","注意"].includes(x))); }catch(e){}
+try{ const o=JSON.parse(localStorage.getItem("kyoteiAlOn")||"null"); if(Array.isArray(o)) alOn=new Set(o.filter(x=>["S","A","B","注意","1号艇"].includes(x))); }catch(e){}
+/* 2027-01-02e: S・Aの6割は1号艇なので、1号艇は最初は隠す(「1号艇」を押すと出る)。条件・ランク・成績は変えていない。返り値は、隠している1号艇の数 */
+function alOne(D,on){ return ((D||{}).al||[]).reduce((a,x)=>a+x.b.filter(y=>+y.l===1&&on.has(y.t)).length,0); }
 function alTog(k){ alOn.has(k)?alOn.delete(k):alOn.add(k); try{ localStorage.setItem("kyoteiAlOn",JSON.stringify([...alOn])); }catch(e){} alShow=15; alRender(); }
 function alWarn(w){ const [k,l,a,b]=w; return k==="前付け"?`${l}号艇が前付け→${a?"1号艇を過信しない":"1号艇がインを取られた"}`:k==="チルト"?`${l}号艇 チルト+${(+b).toFixed(1)}(${a}コース)${a===6?"→全艇のスタートが早くなりやすい":"→まくりに注意"}`:k==="部品"?`${l}号艇 ${a}交換`:k==="強風"?`風${a}m→1号艇が割高`:""; }
 /* 表示する行。{dl,v,r,ven,st(pre/wait/hit/miss), b:[艇…], w:[注意の文…]} */
 function alList(D,on){ const nw=String((D||{}).now||"").match(/(\d{1,2}):(\d{2})/), nm=nw?+nw[1]*60+ +nw[2]:1440, T={};
   ((D||{}).rows||[]).forEach(x=>{ if(!["★★","★","◎","単勝","単勝8","複勝8"].includes(x.cat)) return; const k=`${+x.v}-${+x.r}-${String(x.c)[0]}`; (T[k]||(T[k]=new Set())).add(x.cat==="単勝"?"単勝(AI)":x.cat==="単勝8"?"単勝(8年)":x.cat==="複勝8"?"複勝(8年)":x.cat); });
-  return ((D||{}).al||[]).map(x=>{ const m=String(x.dl).split(":"), pre=+m[0]*60+ +m[1]>nm, b=x.b.filter(y=>on.has(y.t)).map(y=>({...y,also:[...(T[`${+x.v}-${+x.r}-${y.l}`]||[])],st:y.res==="的中"?"hit":y.res==="はずれ"?"miss":pre?"pre":"wait"}));
+  return ((D||{}).al||[]).map(x=>{ const m=String(x.dl).split(":"), pre=+m[0]*60+ +m[1]>nm, b=x.b.filter(y=>on.has(y.t)&&(+y.l!==1||on.has("1号艇"))).map(y=>({...y,also:[...(T[`${+x.v}-${+x.r}-${y.l}`]||[])],st:y.res==="的中"?"hit":y.res==="はずれ"?"miss":pre?"pre":"wait"}));
     return {...x,pre,b,w:on.has("注意")?x.w.map(alWarn).filter(z=>z):[]}; }).filter(x=>x.b.length||x.w.length).sort((a,b)=>a.dl<b.dl?1:a.dl>b.dl?-1:0); }
-function alSumHtml(D){ const S={}, A=((D||{}).alAll||{}).S||{}; ((D||{}).al||[]).forEach(x=>x.b.forEach(b=>{ if(b.res!=="的中"&&b.res!=="はずれ") return; const q=S[b.t]||(S[b.t]=[0,0,0]); q[0]++; q[1]+=b.res==="的中"?1:0; q[2]+=+b.pay||0; }));
+function alSumHtml(D){ const S={}, Z={1:[0,0,0],2:[0,0,0]}, A=((D||{}).alAll||{}).S||{}; ((D||{}).al||[]).forEach(x=>x.b.forEach(b=>{ if(b.res!=="的中"&&b.res!=="はずれ") return; const q=S[b.t]||(S[b.t]=[0,0,0]); q[0]++; q[1]+=b.res==="的中"?1:0; q[2]+=+b.pay||0; if(b.t!=="B"){ const z=Z[+b.l===1?1:2]; z[0]++; z[1]+=b.res==="的中"?1:0; z[2]+=+b.pay||0; } }));
   const c=q=>q&&q[0]?`${q[0]}点・${q[1]}的中 <b class="${q[2]>=q[0]*100?"pos":"neg"}">${Math.round(q[2]/q[0])}%</b>`:"—";
-  return `<table class="rsum"><tr><th style="white-space:nowrap">ランク</th><th>今日</th><th>通算${(D||{}).alAll?`(${D.alAll.from}〜)`:""}</th><th>過去の検証</th></tr>${["S","A","B"].map(k=>`<tr><td><b>${k}</b></td><td>${c(S[k])}</td><td>${c(A[k])}</td><td>${AL_T[k][1].replace(/\(.*/,"")}</td></tr>`).join("")}</table><div class="hint" style="margin-top:2px">単勝を1点100円で買ったときの回収率。過去の検証でも100%には届いていません</div>`; }
+  return `<table class="rsum"><tr><th style="white-space:nowrap">ランク</th><th>今日</th><th>通算${(D||{}).alAll?`(${D.alAll.from}〜)`:""}</th><th>過去の検証</th></tr>${["S","A","B"].map(k=>`<tr><td><b>${k}</b></td><td>${c(S[k])}</td><td>${c(A[k])}</td><td>${AL_T[k][1].replace(/\(.*/,"")}</td></tr>`).join("")}</table><div class="hint" style="margin-top:2px">単勝を1点100円で買ったときの回収率。過去の検証でも100%には届いていません</div><div class="hint" style="margin-top:6px"><b>S・Aを艇で分けると</b><br>1号艇: 今日 ${c(Z[1])}(過去 的中68%・95%)<br>2〜6号艇: 今日 ${c(Z[2])}(過去 的中23%・83%。Sだけなら97%)</div>`; }
 function alHelpHtml(){ return `<b>ランク</b><br>${Object.entries(AL_T).map(([k,[d,p]])=>`${k}: ${d}(過去の単勝 ${p})`).join("<br>")}<br><br><b>種類</b><br>${Object.entries(AL_D).map(([k,[d,p]])=>`${AL_N[k]}: ${d}(${p})`).join("<br>")}<br><br><b>注意</b><br>前付け・チルト跳ね・部品交換・強風(7会場)<br><br>全部の艇の単勝を買うと68%です。「三拍子」「巻き返し」「地元の庭」は 1/1 の朝から出ます。`; }
 function alRender(){ const el=document.getElementById("alTbl"); if(!el||!RES) return; const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-  document.getElementById("alBar").innerHTML=["S","A","B","注意"].map(k=>`<button type="button" aria-pressed="${alOn.has(k)}" onclick="alTog('${k}')">${k}</button>`).join("");
+  document.getElementById("alBar").innerHTML=["S","A","B","注意","1号艇"].map(k=>`<button type="button" aria-pressed="${alOn.has(k)}" onclick="alTog('${k}')">${k==="1号艇"?`1号艇(${alOne(RES,alOn)})`:k}</button>`).join("");
   document.getElementById("alSum").innerHTML=alSumHtml(RES); document.getElementById("alHelp").innerHTML=alHelpHtml();
   const L=alList(RES,alOn), ch=n=>`<span class="chip" style="width:20px;height:20px;font-size:12px;background:${BC[n-1]};color:${BT[n-1]}">${n}</span>`;
   el.innerHTML=L.slice(0,alShow).map(x=>{ const y=x.b[0], r=!x.b.length?(x.pre?`<span style="color:#F2C14E">締切前</span>`:""):x.b.map(b=>b.st==="hit"?`<b class="pos">的中<br>${(+b.pay).toLocaleString()}円</b>`:b.st==="pre"?`<span style="color:#F2C14E">締切前</span>`:b.st==="wait"?`<span style="color:var(--faint)">${b.res==="結果なし"?"結果なし":"結果待ち"}</span>`:`<span style="color:var(--faint)">1着 ${esc(b.win||"")}${b.wp?`<br>${(+b.wp).toLocaleString()}円`:""}</span>`)[0];

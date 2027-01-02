@@ -399,7 +399,7 @@ let AO=(v=>new Set(Array.isArray(v)?v:["S","A","注意"]))(ls.get("kyoteiAppAl",
 function dAlert(){ head("アラート",DAY?`${dlab(DAY)}・条件に合った艇`:RNOW?`${RNOW} 時点・条件に合った艇`:"条件に合った艇"); if(ERR==="key") return V(KEYMSG());
   const R=X("RES"); if(!R||!W.alList||String(R.ymd)!==ymd()) return V(empty(ERR?"読み込めませんでした":"読み込み中…",ERR?"右上の更新を押してください":""));
   const N=X("AL_N"), L=W.alList(R,AO), ST={hit:"的中",miss:"はずれ",pre:"締切前",wait:"結果待ち"};
-  V(`<div class="chips" role="group" aria-label="ランク">${["S","A","B","注意"].map(k=>`<button data-act="al" data-v="${k}" aria-pressed="${AO.has(k)}">${k==="注意"?k:"ランク"+k}</button>`).join("")}</div>`
+  V(`<div class="chips" role="group" aria-label="ランクと艇">${["S","A","B","注意","1号艇"].map(k=>`<button data-act="al" data-v="${k}" aria-pressed="${AO.has(k)}">${k==="1号艇"?`1号艇(${W.alOne?W.alOne(R,AO):0})`:k==="注意"?k:"ランク"+k}</button>`).join("")}</div>${AO.has("1号艇")?"":`<p class="n" style="margin:0 0 10px">2〜6号艇だけ出しています。「1号艇」を押すと1号艇も出ます。</p>`}`
    +(L.length?`<div class="rl">${L.slice(0,120).map(x=>{ const b=x.b[0], h=x.b.find(y=>y.st==="hit"), s=h||b; return `<button class="nf" data-go="r/${+x.v}-${+x.r}/${x.pre?"yoso":"kekka"}"><span class="h"><b>${esc(VEN[+x.v])} ${+x.r}R</b><span class="s ${h?"hit":x.pre?"pre":""}">${h?`的中 ${(+h.pay).toLocaleString()}円`:x.pre?left(mins(x.dl)):s?(s.st==="miss"?`はずれ${s.win?` 1着${esc(s.win)}`:""}${s.wp?` ${(+s.wp).toLocaleString()}円`:""}`:s.res==="結果なし"?s.res:ST[s.st]):esc(x.dl)}</span></span><span class="l">${x.b.map(y=>`<span style="width:100%" class="${y.st==="hit"?"ok":y.st==="miss"?"miss":""}">${tk(String(y.l))} <b>${y.t}</b> ${y.c.map(k=>N[k]+(k===1&&y.g?`(${(+y.g).toFixed(2)}秒)`:"")).join("・")}${y.also.length?` <b style="color:var(--gold)">${y.also.join("・")}も</b>`:""}</span>`).join("")}${x.w.map(w=>`<span style="width:100%">⚠️ ${esc(w)}</span>`).join("")}</span></button>`; }).join("")}</div>`:empty(DAY?"この日の記録はありません":"まだありません",DAY?"残っているのは最近の日だけです。":"締切の10分ほど前に、条件に合った艇だけ出ます。"))
    +`<div class="cd"><h2>アラートの成績</h2><div class="alsum">${W.alSumHtml(R)}</div></div><div class="cd"><h2>種類とランク</h2><p class="n">${W.alHelpHtml()}</p></div>`); }
 /* 2027-01-01b: 展示を見て ○△× を付ける。映像は公式(BOATCAST の展示リプレイ)を開くだけで、ここには出さない・保存しない。
@@ -479,7 +479,7 @@ function dUgoki(){ if(!MV){ mvLoad(); return MVE==="x"?V(empty("読み込めま�
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-02l${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}<br>${tmLine()}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-02m${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}<br>${tmLine()}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; if(SKIP&&b.closest("#view")){ SKIP=0; return; } SKIP=0; ACT=1; setTimeout(()=>{ ACT=0; },0); const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
