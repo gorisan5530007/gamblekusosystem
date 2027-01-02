@@ -59,9 +59,10 @@ def fuku(MF, nm, X, p):
     h = np.exp(MF[1].predict(F) + MF[2] / 2); return [(float(a), float(b), float(a * b)) for a, b in zip(q, h)]
 
 
-def fu_picks(M, MF, names, S, v, r, month, b8):
+def fu_picks(M, MF, names, S, v, r, month, b8, out=None):
     """[[号艇, 見込み, 2着以内の確率, 当たったときの払戻(倍)]]。材料の確かめは picks と同じ(先に picks が通っていること)"""
     a = (names, S, v, r, month, b8["ex"], float(b8["ws"]), float(b8["wv"]), int(b8.get("wi") or 0)); nm, X = matrix(*a); p = [x[0] for x in calc(M, *a)]
+    if out is not None: out["p1"] = round(float(p[0]), 4)   # 2027-01-02: 1号艇の1着率(「1号艇弱め」の印用)
     return [[i + 1, round(e, 3), round(q, 4), round(h, 2)] for i, (q, h, e) in enumerate(fuku(MF, nm, X, p)) if e >= FU_MIN]
 
 

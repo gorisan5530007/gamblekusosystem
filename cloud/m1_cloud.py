@@ -166,7 +166,7 @@ def g8_picks(key, x, mat):
     except Exception as e: print(now().strftime("%H:%M:%S"), f"単勝(8年) {x['k']} できず:", type(e).__name__, str(e).replace(key, "***")[:120], flush=True); return None
 
 
-def fu_picks(key, x, mat, G):
+def fu_picks(key, x, mat, G, out=None):
     """2026-12-31: 複勝(8年)。単勝(8年)が計算できたレースだけ。失敗しても単勝には影響しない(None を返す)"""
     if G is None or not G8["d"] or not G8["m"]: return None
     try:
@@ -176,7 +176,7 @@ def fu_picks(key, x, mat, G):
             G8["tf"] = time.time(); z = [get_json(f"{RELAY}?key={key}&g8=m{i}").get("gz") for i in (2, 3)]
             if not all(z): print("複勝(8年): モデルがまだありません", flush=True); return None
             G8["mf"] = g8.load_fu(*z); print("複勝(8年): モデルを読みました", flush=True)
-        v, r = map(int, x["k"].split("-")); return g8.fu_picks(G8["m"], G8["mf"], G8["d"]["names"], G8["d"]["R"][x["k"]], v, r, now().month, mat.get("b8"))
+        v, r = map(int, x["k"].split("-")); return g8.fu_picks(G8["m"], G8["mf"], G8["d"]["names"], G8["d"]["R"][x["k"]], v, r, now().month, mat.get("b8"), out)
     except Exception as e: print(now().strftime("%H:%M:%S"), f"複勝(8年) {x['k']} できず:", type(e).__name__, str(e).replace(key, "***")[:120], flush=True); return None
 
 
@@ -206,9 +206,9 @@ def tansho(br, key):
     except Exception as e: print("単勝の一覧が読めず:", type(e).__name__, getattr(e, "code", ""), flush=True); return   # 鍵が入った URL を出さない
     for x in [x for x in L if TAN_FAIL.get(x["k"], 0) < 3][:3]:
         try:
-            t0 = time.time(); mat = get_json(f"{RELAY}?key={key}&tanm={x['k']}"); o = tan_calc(br, x, mat, desk_data(key)); G = g8_picks(key, x, mat); F = fu_picks(key, x, mat, G)
+            t0 = time.time(); mat = get_json(f"{RELAY}?key={key}&tanm={x['k']}"); o = tan_calc(br, x, mat, desk_data(key)); G = g8_picks(key, x, mat); P = {}; F = fu_picks(key, x, mat, G, P)
             if o.get("skip"): print(now().strftime("%H:%M:%S"), f"単勝 {x['k']} 対象外: {o['skip'][:60]}", flush=True)
-            req = urllib.request.Request(f"{RELAY}?key={key}&tanput={x['k']}", data=json.dumps({"L": o.get("L") or [], "G": G, "F": F}).encode(), method="POST", headers={**UA, "Content-Type": "application/json"})
+            req = urllib.request.Request(f"{RELAY}?key={key}&tanput={x['k']}", data=json.dumps({"L": o.get("L") or [], "G": G, "F": F, "P1": P.get("p1")}).encode(), method="POST", headers={**UA, "Content-Type": "application/json"})
             with urllib.request.urlopen(req, timeout=30) as r: a = json.loads(r.read())
             print(now().strftime("%H:%M:%S"), f"単勝 {x['ven']}{x['k'].split('-')[1]}R {len(o.get('L') or [])}点 8年{'-' if G is None else len(G)}点 複勝{'-' if F is None else len(F)}点 計算{time.time() - t0:.0f}秒 中継:{'OK' if a.get('ok') else a.get('error')}", flush=True)
         except Exception as e:
