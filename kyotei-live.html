@@ -154,11 +154,19 @@ function tickClock() {
   if (D) { renderLatest(); renderPin(); renderNext(); }
 }
 
+/* 2027-01-02: ユーザーの決定で、ライブに出すのをやめた区分(基本・万舟・期待値。1/3からは◎も)。中継のデータは変えず、画面に出す前に外す */
+const LIVE_OFF = new Set(["基本", "万舟", "期待値"]), NO_HIT = "20270103";
+function slim(j) {
+  const h = String(j.ymd || "") >= NO_HIT, off = k => LIVE_OFF.has(k) || (h && k === "◎");
+  for (const p of j.picks || []) { p.free = (p.free || []).filter(t => !off(t.cat)); if (!h) continue;
+    p.paid = (p.paid || []).filter(k => !off(k)); if (p.pp) p.pp = p.pp.filter(g => !off(g.cat)); if (p.hitCats) p.hitCats = p.hitCats.filter(k => !off(k)); if (p.paidHit != null) p.paidHit = p.paid.length ? !!(p.hitCats && p.hitCats.length) : null; }
+  for (const S of [j.sum, j.mon && j.mon.sum]) if (S) for (const k of Object.keys(S)) if (off(k)) delete S[k];
+  return j; }
 async function load() {
   try {
     const j = await fetch(RELAY + (YMD ? "&ymd=" + YMD : "") + "&_=" + Date.now()).then(r => r.json());
     if (j.error) throw new Error(j.error);
-    D = j; renderAll();
+    D = slim(j); renderAll();
   } catch (e) { if (!D) { $("latestBody").textContent = "データを待っています…"; setTimeout(load, 5000); } }
 }
 
