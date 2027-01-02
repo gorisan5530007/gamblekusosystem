@@ -100,6 +100,12 @@ footer{position:absolute;left:0;right:0;bottom:0;height:44px;background:#070c17;
 #flash .ch{width:210px;height:210px;display:block;margin:-120px auto 8px}
 .tate #chara{right:16px;top:14px;gap:13px}.tate #chara img{width:128px;height:128px}.tate #charaT{font-size:19px;padding:7px 13px;margin-top:88px}
 .tate #flash .ch{width:300px;height:300px;margin:-190px auto 8px}
+/* 2027-01-02: 画面の切り替え */
+.pgTab{display:flex;gap:6px;margin:0 0 8px}.pgTab span{font-size:14px;font-weight:700;color:var(--mut);padding:2px 10px;border-radius:12px;background:#0d1628;white-space:nowrap}.pgTab .on{background:#37c0d6;color:#071018}
+.pgT{width:100%;border-collapse:collapse;text-align:center;font-size:19px;font-variant-numeric:tabular-nums;animation:pgin .4s}.pgT th{font-size:13px;color:var(--mut);padding:2px 0;white-space:nowrap}.pgT td{border-top:1px solid var(--line);padding:4px 2px;height:36px}.pgT td:first-child{text-align:left;white-space:nowrap}.pgT .sum td{font-weight:900;font-size:17px;border-top:2px solid var(--line);color:var(--mut)}.pgT.mk{font-size:26px}.pgM{font-size:29px;font-weight:900;line-height:1}.pgR{font-size:14px;font-weight:900;color:var(--ok);margin-left:6px}
+.pgN{font-size:14px;color:var(--mut);margin-top:7px}.pgK{animation:pgin .4s}.pgK .r{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:9px 0}.pgK .k{width:168px;flex:none;font-size:21px;line-height:1.2}.pgK .k span{display:block;color:var(--gold);font-weight:900}.pgK .s{display:flex;align-items:center;gap:10px;flex:1;min-width:0}.pgK .s small{font-size:13px;color:var(--mut)}.pgK .s span{display:flex;align-items:center;gap:4px}.pgK .s i{font-style:normal;font-size:19px;font-weight:900}
+.tate .pgTab span{font-size:16px;padding:3px 13px}.tate .pgT{font-size:22px}.tate .pgT th{font-size:15px}.tate .pgT td{height:38px;padding:3px 2px}.tate .pgT .sum td{font-size:19px}.tate .pgT.mk{font-size:26px}.tate .pgT.mk td{height:36px;padding:1px 2px}.tate .pgT.mk .pgM{font-size:27px}.pgT td:first-child{line-height:1}.pgT .boat,.pgK .boat{width:30px!important;height:30px!important;font-size:19px!important;vertical-align:middle}.tate .pgN{font-size:15px}.tate .pgK .k{width:176px;font-size:23px}.tate .pgK .s{gap:16px}.tate .pgK .s i{font-size:23px}
+@keyframes pgin{from{opacity:0;transform:translateY(8px)}}
 </style>
 </head>
 <body>
@@ -174,6 +180,38 @@ function whyBox(p) {
   return `<div class="why" style="margin-top:9px;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:#101b31"><div class="cat" style="margin:0 0 4px"><span style="font-size:14px">1着の見込み</span><span class="tag" style="background:${lb[1]};color:#fff;font-size:12px">${lb[0]}</span><span style="color:var(--mut);font-size:11px;margin-left:auto">${p.ref.src === "AI" ? "オッズと展示から計算" : "オッズから計算"}</span></div><div class="whyG"><div>${bar}</div><div class="whyT" style="font-size:14px;line-height:1.55">${ans}${L.map(x => `<div>${x}</div>`).join("")}<div style="color:var(--mut);font-size:11px">形は枠なりのときの目安</div></div></div></div>`;
 }
 
+/* 2027-01-02: 画面の切り替え(買い目 → 展示の印 → 勝ち方の表 → 決まり方と2着)。ユーザーの希望。
+   印は数字からの自動(ピット離れは無し)、勝ち方は中継の1着の見込みを6人の過去の決まり手で分けたもの(計算はアプリの「動き」と同じ。1着率の元は「1着の見込み」)。
+   3着と元の数字は出さない(有料の目が締切前に分からないように)。?pg=1〜3 で固定して確かめられる */
+let MV = null, PG = 0, PGK = "", PGT = Date.now(); const PGQ = Q.get("pg"), PGN = ["買い目", "展示の印", "勝ち方", "決まり方"], PGS = [22, 12, 14, 16], PGM = ["", "○", "△", "×"], PGC = ["#4a5f86", "#f5c542", "#9fb0cc", "#ff6b6b"];
+const MC = {"ca":[0.0,-0.0399,0.0399,0.0781,-0.0411,-0.037,0.049,-0.0646,0.0156,0.2541,-0.0649,-0.1891,0.2235,-0.0773,-0.1462],"cb":[0.3863,0.2386,0.1581,0.0264],"po":[0.0481,0.1034,0.1165,0.0936,0.1233,0.168]}, MSL = {"t":[1.034,0.958],"l":[[1.0,0.99,1.01,1.005,0.994,1.006],[1.349,1.0,0.69,0.698,0.707,0.763],[0.258,1.0,1.691,1.589,1.631,1.519],[0.61,1.674,1.0,0.96,1.133,1.098],[0.577,0.935,1.0,1.453,1.408,1.509],[1.562,0.812,1.0,0.542,0.568,0.507],[1.146,1.537,1.108,1.0,0.482,0.53],[0.769,0.908,0.622,1.0,1.46,1.419],[1.259,0.706,1.593,1.0,0.637,0.687],[0.853,1.404,1.168,0.916,1.0,0.717],[0.837,1.246,0.933,0.578,1.0,1.937],[1.094,0.822,0.978,1.182,1.0,0.709],[0.781,1.078,1.233,1.088,1.019,1.0],[1.029,1.253,1.099,0.823,0.609,1.0],[1.12,0.8,0.825,1.051,1.184,1.0]]}.l, KNM = ["逃げ", "差し", "まくり", "まくり差し", "抜きほか"];
+fetch("assets/course_moves.json").then(r => r.ok ? r.json() : null).then(j => { MV = j; }).catch(() => {});
+function pgMoves(p) {   // [{c:コース, b:艇番, w:1着の見込み, x:[逃げ,差し,まくり,まくり差し,抜きほか]}]
+  const X = p.ref && p.ref.x, w = p.ref && p.ref.w; if (!MV || !X || !w || w.length !== 6) return null; if (X._r) return X._r;
+  const F = MV.forms, B = [1, 2, 3, 4, 5, 6].map(c => X.c.indexOf(c) + 1), rec = c => { const a = MV.r[String(X.g[B[c - 1] - 1])]; return a && a[c - 1] ? a[c - 1] : null; };
+  const lg = (c, i) => { const a = rec(c), n = a ? a[0] : 0; return Math.log(((a ? a[19 + i] : 0) + MV.S0 * MV.av[i]) / (n + MV.S0) / MV.av[i]); };
+  return X._r = [1, 2, 3, 4, 5, 6].map(c => { const ix = F.map((f, i) => i).filter(i => F[i][0] === c), u = ix.map(i => { let z = Math.log(MV.av[i]) + MC.ca[i]; for (let k = 1; k <= 6; k++) z += lg(k, i) * (k === c ? MC.cb[0] : k === 1 ? MC.cb[1] : k === c - 1 ? MC.cb[2] : MC.cb[3]); return Math.exp(z); }), t = u.reduce((a, b) => a + b, 0), W = w[B[c - 1] - 1];
+    const g = k => { const j = ix.findIndex(i => F[i][1] === k); return j < 0 ? null : W * u[j] / t * (1 - MC.po[c - 1]); }; return { c, b: B[c - 1], w: W, x: c === 1 ? [g("逃げ"), null, null, null, W * MC.po[0]] : [null, g("差し"), g("まくり"), g("まくり差し"), W * MC.po[c - 1]] }; });
+}
+function pgTop(R) { const a = R.flatMap(o => [1, 2, 3].filter(j => o.x[j] !== null).map(j => ({ c: o.c, b: o.b, k: KNM[j], p: o.x[j] }))).sort((x, y) => y.p - x.p).slice(0, 3); return [{ c: 1, b: R[0].b, k: "逃げ", p: R[0].x[0] }, ...a]; }
+function pgSec(p, t) { const X = p.ref.x, f = MV.forms.findIndex(z => z[0] === t.c && z[1] === t.k), a = X.c.map((c, i) => ({ b: i + 1, p: i + 1 === t.b ? 0 : X.q[t.b - 1][i] * (t.c === 1 ? 1 : Math.pow(MSL[f][c - 1], .958)) })), T = a.reduce((s, z) => s + z.p, 0) || 1; return a.map(z => ({ b: z.b, p: z.p / T * 100 })).sort((x, y) => y.p - x.p).slice(0, 3); }
+function pgList(p) { const X = p && p.ref && p.ref.x; if (!X) return [0]; const L = [0]; if (X.m.some(a => a.some(Boolean))) L.push(1); if (pgMoves(p)) L.push(2, 3); return L; }
+const pgRank = (p, b) => { const i = p.win ? p.win.split("-").indexOf(String(b)) : -1; return i < 0 ? "" : `<span class="pgR">${i + 1}着</span>`; };
+function pgHtml(p, n) {
+  const X = p.ref.x;
+  if (n === 1) { const jd = i => { const a = X.m[0][i], b = X.m[1][i]; return a === 1 && b === 1 ? `<b style="color:var(--gold)">◎</b>` : a === 3 && b === 3 ? `<b style="color:#ff6b6b;font-size:.8em">消し</b>` : ""; };
+    return `<table class="pgT mk"><tr><th></th><th>行き足</th><th>ターンの押し</th><th>判定</th></tr>${[0, 1, 2, 3, 4, 5].map(i => `<tr><td>${boats(String(i + 1))}${pgRank(p, i + 1)}</td>${[0, 1].map(k => `<td><span class="pgM" style="color:${PGC[X.m[k][i]]}">${PGM[X.m[k][i]] || "–"}</span></td>`).join("")}<td>${jd(i)}</td></tr>`).join("")}</table><div class="pgN">展示の数字からの自動の印。◎=両方○、消し=両方×(過去の1着は約6%)</div>`; }
+  const R = pgMoves(p), pc = v => v.toFixed(v < 9.95 ? 1 : 0) + "%";
+  if (n === 2) { const mx = Math.max(...R.flatMap(o => o.x.slice(0, 4).filter(v => v !== null)));
+    return `<table class="pgT"><tr><th></th><th>逃げ</th><th>差し</th><th>まくり</th><th>まくり差し</th><th>抜き他</th><th>1着</th></tr>${R.map(o => `<tr><td>${boats(String(o.b))}${pgRank(p, o.b)}</td>${o.x.map((v, j) => v === null ? `<td style="color:#4a5f86">–</td>` : `<td${j < 4 ? ` style="background:rgba(55,192,214,${(Math.min(1, v / mx) * .5).toFixed(2)})"` : ""}>${pc(v)}</td>`).join("")}<td><b>${pc(o.w)}</b></td></tr>`).join("")}<tr class="sum"><td>合計</td>${KNM.map((k, j) => `<td>${pc(R.reduce((a, o) => a + (o.x[j] || 0), 0))}</td>`).join("")}<td>100%</td></tr></table><div class="pgN">1着の見込みを、6人の過去の決まり手(2022年〜)で分けたもの。上から展示の進入順</div>`; }
+  return `<div class="pgK">${pgTop(R).map(t => `<div class="r">${boats(String(t.b))}<div class="k"><b>${t.k}</b><span class="mono">${pc(t.p)}</span></div><div class="s"><small>2着</small>${pgSec(p, t).map(z => `<span>${boats(String(z.b))}<i class="mono">${Math.round(z.p)}%</i></span>`).join("")}</div></div>`).join("")}</div><div class="pgN">逃げと、それ以外で起きやすい形を3つ。2着はその形で決まったときの割合</div>`;
+}
+function pgSay(p, n) { if (n === 1) { const g = [0, 1, 2, 3, 4, 5].filter(i => p.ref.x.m[0][i] === 1 && p.ref.x.m[1][i] === 1).map(i => i + 1); return g.length ? `足は${g.slice(0, 2).join("と")}号艇！` : "足は互角だな"; } const t = pgTop(pgMoves(p))[1]; return `${t.b}の${t.k}に注意`; }
+setInterval(() => {   // 切り替え。的中の速報・1マークの動画の間は止める
+  const p = D && !RACE && PGQ === null && (D.picks || [])[0]; if (!p || flashing || m1Showing) { PGT = Date.now(); return; }
+  const L = pgList(p); if (L.length < 2) { if (PG) { PG = 0; renderLatest(); } return; }
+  if (Date.now() - PGT < PGS[PG] * 1000) return; PGT = Date.now(); PG = L[(L.indexOf(PG) + 1) % L.length]; renderLatest();
+}, 1000);
 function charaSay(p) {   // 2027-01-01: 1着の見込みから一言。結果が出たら当たり外れ
   const w = p && p.ref && p.ref.w; if (!w || !w.length) return "";
   const t = Math.max(...w), i = w.indexOf(t) + 1;
@@ -184,6 +222,10 @@ function renderLatest() {
   const p = RACE ? ((D.picks || []).find(q => `${q.v}-${q.r}` === RACE) || (D.picks || [])[0]) : (D.picks || [])[0];
   if (!p) { $("side").style.display = "none"; $("latestBody").innerHTML = `<div class="none">今日の最初の判定を待っています。<br>判定は各レースの締切10分前ごろです。</div>`; return; }
   let h = `<div class="race">${esc(p.ven)} ${p.r}R<small>締切 ${p.dl}・判定 ${p.at}</small></div><div class="cd">${p.win ? `結果 ${p.win}(${yen(p.winPay)})` : esc(left(p.dl))}</div>`;
+  const pgL = RACE ? [0] : pgList(p), pgk = p.v + "-" + p.r; if (pgk !== PGK) { PGK = pgk; PG = 0; PGT = Date.now(); }   // 新しいレースは買い目から
+  const pg = PGQ !== null ? (pgL.includes(+PGQ) ? +PGQ : 0) : pgL.includes(PG) ? PG : 0;
+  if (pgL.length > 1) h += `<div class="pgTab">${pgL.map(n => `<span class="${n === pg ? "on" : ""}">${PGN[n]}</span>`).join("")}</div>`;
+  if (pg) { renderSide(p); $("latestBody").innerHTML = h + pgHtml(p, pg); $("charaT").textContent = pgSay(p, pg); $("latestBody").className = ""; fitLatest(); return; }
   let any = false;
   for (const cat of FREE) { const L = p.free.filter(t => t.cat === cat); if (!L.length) continue; any = true;
     h += `<div class="cat"><span class="tag t-${cat}">${cat === "万舟" ? "万舟狙い" : cat === "ガチ" ? "ガチガチ" : cat}</span><span style="color:var(--mut);font-size:13px">${L.length}点</span></div><div class="combos">` +
