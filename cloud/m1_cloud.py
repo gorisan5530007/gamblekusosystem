@@ -180,6 +180,25 @@ def fu_picks(key, x, mat, G, out=None):
     except Exception as e: print(now().strftime("%H:%M:%S"), f"複勝(8年) {x['k']} できず:", type(e).__name__, str(e).replace(key, "***")[:120], flush=True); return None
 
 
+ASA = {"ymd": "", "t": 0}
+
+
+def asa(key):
+    """2027-01-03: 今日の妙味レース(朝に分かる材料だけで10艇)。1日1回。最初のレースの前に送る。失敗したら5分後にやり直す"""
+    ymd = now().strftime("%Y%m%d")
+    if not key or ASA["ymd"] == ymd or time.time() - ASA["t"] < 300 or now().hour >= 12: return
+    ASA["t"] = time.time()
+    try:
+        import g8
+        d = get_json(f"{RELAY}?key={key}&g8=1&_={int(time.time())}"); z = [get_json(f"{RELAY}?key={key}&g8=m{i}").get("gz") for i in (4, 5)]
+        if not d.get("R") or not all(z): print("妙味レース: 材料かモデルがまだありません", flush=True); return
+        L = g8.asa(g8.load_asa(*z), d["names"], d["R"], now().month); req = urllib.request.Request(f"{RELAY}?key={key}&asaput=1", data=json.dumps({"L": L}).encode(), method="POST", headers={**UA, "Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=30) as r: a = json.loads(r.read())
+        if a.get("ok"): ASA["ymd"] = ymd
+        print(now().strftime("%H:%M:%S"), f"妙味レース {len(L)}艇 中継:{a}", flush=True)
+    except Exception as e: print(now().strftime("%H:%M:%S"), "妙味レース できず:", type(e).__name__, str(e).replace(key, "***")[:160], flush=True)
+
+
 def tan_calc(br, x, mat, blk=None):
     """x = {k, ven, mb}、mat = {prog, choku, odds, ori}。中継への読み込みを、残してあるページに差し替えてデスクを動かす"""
     import urllib.parse
@@ -236,6 +255,7 @@ def main():
         page = br.new_page(viewport={"width": 1280, "height": 720})
         page.on("pageerror", lambda e: None)
         while time.time() < end:
+            if not once: asa(key)   # 2027-01-03
             try:
                 L = get_json(RELAY + f"?live=1&_={int(time.time())}")
             except Exception as e:

@@ -93,7 +93,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2027-01-02d";   // 区分の中をフォーメーション順に
+const VER_STAR = "2027-01-03a";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -575,6 +575,9 @@ function alertsOf(x, ori, boats, w) {
   if (WIND7.has(+x.v) && w && w.wind !== null && w.wind >= 5) out.w.push(["強風", "", w.wind]);
   return out;
 }
+/* 2027-01-03: 今日の妙味レースの行。ok: 1=展示のあとも単勝(8年)に残った 0=消えた null=まだ・判定なし(江戸川、オリ展がそろわないレースなど) */
+function asaRows(A, T, R, nowMin) { return ((A && A.L) || []).map(([k, l, ev, p, h, dl]) => { const f = (T || {})[k], g = f && f.G ? f.G.find(t => t[0] === l) : null, [res, pay, win] = tanRes((R || {})[k], l), [v, r] = k.split("-").map(Number);
+  return { v, r, ven: VEN[v], dl, l, ev, p, h, ok: f && f.G ? (g ? 1 : 0) : null, no: !(f && f.G) && (!!f || nowMin >= dl) ? 1 : 0, o: g ? g[4] || null : null, res, pay, win }; }); }
 function tanRes(x, l) { if (x && x.ver === 2) { if (!x.tan) return ["結果なし", 0, null, 0]; const h = x.tan.find(z => z[0] === String(l)); return [h ? "的中" : "はずれ", h ? h[1] : 0, x.tan.map(z => z[0]).join("・"), x.tan.length === 1 ? x.tan[0][1] : 0]; } return [x && x.none ? "結果なし" : "待ち", 0, null, 0]; }
 function alertRows(st, R) { const o = []; for (const k in (st.al || {})) { const f = st.al[k], [v, r] = k.split("-").map(Number);
     o.push({ v, r, ven: VEN[v], dl: f.dl, at: f.at, w: f.w || [], b: (f.b || []).map(([l, t, c, g]) => { const [res, pay, win, wp] = tanRes(R[k], l); return { l, t, c, g, res, pay, win, wp }; }) }); } return o; }
@@ -695,6 +698,9 @@ async function archiveDay(KV, ymd, st, R) {
   { const T = (await KV.get(`tan:${ymd}`, "json")) || {}, q = [0, 0, 0, 0, 0, 0]; let any = 0;   // 2026-12-31: 単勝(8年)の通算(日ごと)。後ろの3つはAIの単勝と重なった目
     for (const k in T) for (const t of T[k].G || []) { const [res, pay] = tanRes((R || {})[k], t[0]); if (res !== "的中" && res !== "はずれ") continue; any = 1; for (const j of t[5] ? [0, 3] : [0]) { q[j]++; q[j + 1] += res === "的中" ? 1 : 0; q[j + 2] += pay; } }
     if (any) { const A = (await KV.get("g8:all", "json")) || {}; A[ymd] = q; await KV.put("g8:all", JSON.stringify(A)); }
+    /* 2027-01-03: 今日の妙味レースの通算(日ごと)。[10艇: 点, 的中, 払戻, 展示のあとも残った艇: 3つ] */
+    { const z = [0, 0, 0, 0, 0, 0]; for (const x of asaRows(await KV.get(`asa:${ymd}`, "json"), T, R, 9999)) { if (x.res !== "的中" && x.res !== "はずれ") continue; for (const j of x.ok === 1 ? [0, 3] : [0]) { z[j]++; z[j + 1] += x.res === "的中" ? 1 : 0; z[j + 2] += x.pay; } }
+      if (z[0]) { const A = (await KV.get("asa:all", "json")) || {}; A[ymd] = z; await KV.put("asa:all", JSON.stringify(A)); } }
     /* 2027-01-01: 前検順位ごとの通算(日ごと)。{区分: [10位以内: 点, 的中, 払戻, 11位から: 点, 的中, 払戻]} */
     { const z = {}; let za = 0; for (const k in T) for (const [c, g] of ZKC) for (const t of T[k][g] || []) { const n = zkOf(T[k], t[0]); if (!n) continue; const [res, pay] = (c === "複勝8" ? fuRes : tanRes)((R || {})[k], t[0]); if (res !== "的中" && res !== "はずれ") continue; za = 1; const a = z[c] ||= [0, 0, 0, 0, 0, 0], j = n <= ZK_IN ? 0 : 3; a[j]++; a[j + 1] += res === "的中" ? 1 : 0; a[j + 2] += pay; }
       if (za) { const A = (await KV.get("zk:all", "json")) || {}; A[ymd] = z; await KV.put("zk:all", JSON.stringify(A)); } }
@@ -1183,7 +1189,7 @@ async function livePublic(env, cors, ymdQ) {
 async function api(request, env, u, cors) {
   const KV = store(env), J = (o, s = 200) => new Response(JSON.stringify(o), { status: s, headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } });
   const q = u.searchParams;
-  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune", "archive", "tanq", "tanm", "tanput", "noted", "g8"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
+  if (!["vapid", "sub", "unsub", "pushtest", "digest", "status", "run", "tick", "results", "hb", "pc", "cmd", "rt", "rc", "mbox", "deskdata", "subprune", "archive", "tanq", "tanm", "tanput", "noted", "g8", "asaput"].some(k => q.has(k))) return null;   // ページの中継(これまでの使い方)はそのまま通す
   if (!KV) return J({ error: "KVが結びついていません(中継の設定で、KVの名前を KV にして結びつけてください)" }, 500);
   if (q.has("vapid")) return J({ pub: (await vapidKeys(KV)).pub });
   /* 2026-12-08: パソコンの見張り。?hb=1(POST, パソコン→中継の生存の合図と状態)、?pc=1(デスク→今の状態)、?cmd=restart(デスク→立ち上げ直しの指示)、?cmd=get(パソコン→指示の受け取り) */
@@ -1213,12 +1219,17 @@ async function api(request, env, u, cors) {
   if (q.has("mbox")) { try { return await mboxAdmin(request, KV, q, J); } catch (e) { return J({ error: "mbox: " + String(e && e.stack || e).slice(0, 400) }, 500); } }
   if (q.has("rc")) { const now = jst(), all = (await KV.get(`d:${now.ymd}:rc`, "json")) || {}; return J({ ymd: now.ymd, race: all[`${+q.get("v")}-${+q.get("r")}`] || null }); }
   if (q.has("pushtest")) return J(await sendPush(KV, "通知のテスト", "これが届けば、プッシュ通知は大丈夫です", "test"));
-  if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|rt|rc|desk|g8|g8m[0-3]|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
+  if (q.has("digest")) { const ymd = q.get("digest"), part = q.get("part"); if (!/^\d{8}$/.test(ymd) || !/^(idx|rt|rc|desk|g8|g8m[0-5]|\d{1,2})$/.test(part || "")) return J({ error: "指定が違います" }, 400);
     const body = await request.text(); if (/^g8m/.test(part)) { await KV.put(`g8:${part.slice(2)}`, body); return J({ ok: true, bytes: body.length }); }   // 2026-12-31: 単勝(8年)のモデル(期限なし)
     JSON.parse(body); await KV.put(`d:${ymd}:${part}`, body, { expirationTtl: 3 * 86400 }); if (G.ymd === ymd) G.idx = null; return J({ ok: true, bytes: body.length }); }
   /* 2026-12-15: スマホ版デスクのデータ(STADIUM・RATING・EDGE)。パソコンが毎朝 digest の part=desk で送り、GitHub Actions がここから読んでデスクに入れる */
   if (q.has("deskdata")) { const now = jst(); for (const ymd of [now.ymd, jst2ymd(-1)]) { const s = await KV.get(`d:${ymd}:desk`); if (s) return new Response(s, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }); } return J({ error: "まだありません" }, 404); }
-  if (q.has("g8")) { const m = /^m[0-3]$/.test(q.get("g8")) ? q.get("g8") : "", s = await KV.get(m ? `g8:${m}` : `d:${jst().ymd}:g8`); return s ? new Response(s, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }) : J({ error: "まだありません" }); }   // 2026-12-31: 単勝(8年)の材料とモデル(鍵つき)
+  if (q.has("g8")) { const m = /^m[0-5]$/.test(q.get("g8")) ? q.get("g8") : "", s = await KV.get(m ? `g8:${m}` : `d:${jst().ymd}:g8`); return s ? new Response(s, { headers: { ...cors, "Content-Type": "application/json; charset=utf-8" } }) : J({ error: "まだありません" }); }   // 2026-12-31: 単勝(8年)の材料とモデル(鍵つき)
+  /* 2027-01-03: 今日の妙味レース。朝に分かる材料だけの8年モデルで、単勝の見込みが高い10艇(cloud/g8.py の asa)。その日の最初の1回だけ残し、あとから変えない。締切を過ぎたレースは入れない */
+  if (q.has("asaput")) { if (request.method !== "POST") return J({ error: "POST で" }, 400); const now = jst(), key = `asa:${now.ymd}`; if (await KV.get(key)) return J({ ok: true, already: true });
+    const idx = await KV.get(`d:${now.ymd}:idx`, "json"), dl = {}; for (const [v, r, t] of (idx && idx.races) || []) dl[`${v}-${r}`] = t; if (!Object.keys(dl).length) return J({ error: "今日のレースがまだありません" }, 404);
+    const B = await request.json(), L = (Array.isArray(B.L) ? B.L : []).filter(x => Array.isArray(x) && dl[x[0]] > now.min + 1 && +x[1] >= 1 && +x[1] <= 6 && +x[2] > 0 && +x[3] > 0 && +x[4] > 0).slice(0, 10).map(x => [String(x[0]), +x[1], +x[2], +x[3], +x[4], dl[x[0]]]);
+    if (!L.length) return J({ error: "入るレースがありません" }, 400); await KV.put(key, JSON.stringify({ at: now.hm, L }), { expirationTtl: 400 * 86400 }); return J({ ok: true, n: L.length }); }
   if (q.has("tanq") || q.has("tanm") || q.has("tanput")) return await tanApi(request, KV, q, J);
   /* 2026-12-28: note の有料記事に載ったレース。パソコンが更新し終えたら POST {k:["場-R",…]} で知らせる。ライブ画面の「noteで公開中」は、これが来てから出す */
   if (q.has("noted")) { if (request.method !== "POST") return J({ error: "POST で" }, 400); const now = jst(); let B = {}; try { B = await request.json(); } catch (e) {}
@@ -1248,11 +1259,12 @@ async function api(request, env, u, cors) {
     const AA = Object.entries((await KV.get("al:all", "json")) || {}).sort(), aS = {}; for (const [, S] of AA) for (const q in S) { const t = aS[q] ||= [0, 0, 0]; S[q].forEach((n, i) => { t[i] += n; }); }   // 2026-12-31: アラートの通算
     const ZKA = Object.entries((await KV.get("zk:all", "json")) || {}).sort(), zkS = {}; for (const [, z] of ZKA) for (const c in z) zkS[c] = (zkS[c] || [0, 0, 0, 0, 0, 0]).map((n, i) => n + z[c][i]);
     const F8A = Object.entries((await KV.get("f8:all", "json")) || {}).sort();
+    const ASA = Object.entries((await KV.get("asa:all", "json")) || {}).sort(), asa = await KV.get(`asa:${ymd}`, "json");   // 2027-01-03
     const PKA = Object.entries((await KV.get("pk:all", "json")) || {}).sort();   // 2027-01-02
     const FWA = Object.entries((await KV.get("f8w:all", "json")) || {}).sort();   // 2027-01-02
     const G8A = Object.entries((await KV.get("g8:all", "json")) || {}).sort();   // 2026-12-31
     const H8A = Object.entries((await KV.get("h8:all", "json")) || {}).sort();
-    return J({ ymd, now: now.hm, ...joinResults(st, R), h8All: H8A.length ? { from: `${+H8A[0][0].slice(4, 6)}/${+H8A[0][0].slice(6)}`, q: H8A.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0]) } : null, zkAll: ZKA.length ? { from: `${+ZKA[0][0].slice(4, 6)}/${+ZKA[0][0].slice(6)}`, d: ZKA.length, S: zkS } : null, f8All: F8A.length ? { from: `${+F8A[0][0].slice(4, 6)}/${+F8A[0][0].slice(6)}`, d: F8A.length, q: F8A.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0, 0, 0, 0]) } : null, pkAll: PKA.length ? { from: `${+PKA[0][0].slice(4, 6)}/${+PKA[0][0].slice(6)}`, d: PKA.length, q: PKA.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0, 0, 0]) } : null, f8wAll: FWA.length ? { from: `${+FWA[0][0].slice(4, 6)}/${+FWA[0][0].slice(6)}`, d: FWA.length, q: FWA.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0]) } : null, g8All: G8A.length ? { from: `${+G8A[0][0].slice(4, 6)}/${+G8A[0][0].slice(6)}`, d: G8A.length, q: G8A.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0]) } : null, al: alertRows(st, R), alAll: AA.length ? { from: `${+AA[0][0].slice(4, 6)}/${+AA[0][0].slice(6)}`, S: aS } : null, leadAll: LA.length ? { from: `${+LA[0][0].slice(4, 6)}/${+LA[0][0].slice(6)}`, n: la(0), hit: la(1), ret: la(2) } : null, battle: { day: simBattle(st.ref, st.sim, R), all: BA.length ? { from: `${+BA[0][0].slice(4, 6)}/${+BA[0][0].slice(6)}`, d: BA.length, r: ba(0), sim: { n: ba(1), rh: ba(2), ret: ba(3) }, ref: { n: ba(4), rh: ba(5), ret: ba(6) } } : null } }); }
+    return J({ ymd, now: now.hm, ...joinResults(st, R), h8All: H8A.length ? { from: `${+H8A[0][0].slice(4, 6)}/${+H8A[0][0].slice(6)}`, q: H8A.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0]) } : null, zkAll: ZKA.length ? { from: `${+ZKA[0][0].slice(4, 6)}/${+ZKA[0][0].slice(6)}`, d: ZKA.length, S: zkS } : null, f8All: F8A.length ? { from: `${+F8A[0][0].slice(4, 6)}/${+F8A[0][0].slice(6)}`, d: F8A.length, q: F8A.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0, 0, 0, 0]) } : null, asa: asa ? { at: asa.at, L: asaRows(asa, st.tan, R, ymd === now.ymd ? now.min : 9999) } : null, asaAll: ASA.length ? { from: `${+ASA[0][0].slice(4, 6)}/${+ASA[0][0].slice(6)}`, d: ASA.length, q: ASA.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0]) } : null, pkAll: PKA.length ? { from: `${+PKA[0][0].slice(4, 6)}/${+PKA[0][0].slice(6)}`, d: PKA.length, q: PKA.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0, 0, 0]) } : null, f8wAll: FWA.length ? { from: `${+FWA[0][0].slice(4, 6)}/${+FWA[0][0].slice(6)}`, d: FWA.length, q: FWA.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0]) } : null, g8All: G8A.length ? { from: `${+G8A[0][0].slice(4, 6)}/${+G8A[0][0].slice(6)}`, d: G8A.length, q: G8A.reduce((a, x) => a.map((n, i) => n + x[1][i]), [0, 0, 0, 0, 0, 0]) } : null, al: alertRows(st, R), alAll: AA.length ? { from: `${+AA[0][0].slice(4, 6)}/${+AA[0][0].slice(6)}`, S: aS } : null, leadAll: LA.length ? { from: `${+LA[0][0].slice(4, 6)}/${+LA[0][0].slice(6)}`, n: la(0), hit: la(1), ret: la(2) } : null, battle: { day: simBattle(st.ref, st.sim, R), all: BA.length ? { from: `${+BA[0][0].slice(4, 6)}/${+BA[0][0].slice(6)}`, d: BA.length, r: ba(0), sim: { n: ba(1), rh: ba(2), ret: ba(3) }, ref: { n: ba(4), rh: ba(5), ret: ba(6) } } : null } }); }
   if (q.has("archive")) { const ymd = q.get("archive"); if (!/^\d{8}$/.test(ymd)) return J({ error: "日付は8けたで" }, 400);   // 2026-12-20: 残した1日分をそのまま返す
     const a = await KV.get(`arc:${ymd}`, "json"); return a ? J(a) : J({ error: "その日の記録はありません" }, 404); }
   return null;

@@ -294,6 +294,12 @@ const resyncs=()=>[60,400,900].forEach(t=>setTimeout(resync,t));
 addEventListener("focusout",resyncs); addEventListener("pageshow",resyncs); addEventListener("orientationchange",resyncs); addEventListener("scroll",()=>{ if(scrollY&&!typing()) resync(); });
 document.addEventListener("visibilitychange",()=>{ DOWN=0; if(document.visibilityState==="visible") resyncs(); });
 if(window.visualViewport){ let H=visualViewport.height; visualViewport.addEventListener("resize",()=>{ const n=visualViewport.height; if(n>H+80) resyncs(); H=n; }); }
+/* 2027-01-03a: 今日の妙味レース。朝に分かる材料だけの8年モデルで、単勝の見込みが高い10艇(中継の asa)。展示のあとに「残った/消えた」が付く。検証: 上位10艇 115/111/102%、残った艇 119/114/105%(2024-01〜2026-12-13の3期間) */
+let ASO=false;
+function asaBox(){ const R=X("RES"), A=R&&String(R.ymd)===ymd()?R.asa:null, nm=now(); if(!A||!A.L||!A.L.length) return "";
+  const L=A.L.slice().sort((a,b)=>a.dl-b.dl), nx=DAY?null:L.find(x=>x.dl>=nm), bn=l=>`<i class="bn b${l}" style="font-style:normal;display:inline-grid;vertical-align:middle">${l}</i>`, dn=L.filter(x=>x.res==="的中"||x.res==="はずれ"), sm=a=>{ const h=a.filter(x=>x.res==="的中"); return a.length?`${a.length}点・的中${h.length}・回収率${Math.round(h.reduce((s,x)=>s+x.pay,0)/a.length)}%`:""; }, q=R.asaAll, tt=(n,a)=>a[0]?`${n} ${a[0]}点・的中${a[1]}・回収率${Math.round(a[2]/a[0])}%`:"";
+  const st=x=>{ const k=x.ok===1?"・残った艇":x.ok===0?"・展示で消えた艇":""; return x.res==="的中"?`<b style="color:var(--gold)">的中 ${(+x.pay).toLocaleString()}円</b>${k}`:x.res==="はずれ"?`はずれ${x.win?`(1着${esc(x.win)})`:""}${k}`:x.ok===1?`<b style="color:var(--gold)">展示のあとも残った${x.o?` ${(+x.o).toFixed(1)}倍`:""}</b>`:x.ok===0?`<span style="color:var(--neg)">展示で消えた</span>`:x.no?"判定なし":"展示待ち"; };
+  return `<div class="cd" id="asabox" style="padding:0"><button data-act="aso" aria-expanded="${ASO}" style="display:flex;width:100%;min-height:52px;align-items:center;gap:8px;padding:10px 14px;text-align:left;background:none;border:0;color:inherit;font:inherit"><span style="flex:1"><b style="font-size:15px">${DAY?"この日":"今日"}の妙味レース ${L.length}</b><small style="display:block;color:var(--sub);margin-top:2px">${nx?`次は ${VEN[nx.v]}${nx.r}R ${hm(nx.dl)} ${nx.l}号艇`:dn.length?sm(dn):"単勝の見込みが高い艇"}</small></span><span aria-hidden="true" style="color:var(--sub)">${ASO?"▲":"▼"}</span></button>${ASO?`<div style="padding:0 14px 12px">${L.map(x=>`<button data-go="r/${x.v}-${x.r}/${x.dl<nm||DAY?"kekka":"yoso"}" style="display:flex;width:100%;min-height:50px;align-items:center;gap:10px;padding:8px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;${x.res==="はずれ"||x.ok===0?"opacity:.6":""}"><span style="min-width:74px"><b>${VEN[x.v]} ${x.r}R</b><small style="display:block;color:var(--sub)">${hm(x.dl)}</small></span>${bn(x.l)}<span style="flex:1;font-size:13px;line-height:1.45">1着 ${Math.round(x.p*100)}%・見込み ${(+x.ev).toFixed(2)}<br>${st(x)}</span></button>`).join("")}<p class="n">朝${esc(A.at)}に、展示もオッズも見ずに選んだ<b>単勝</b>の目です。買うなら「展示のあとも残った」艇だけ。過去3年の回収率は、残った艇 119→114→105%、消えた艇 89→92→85%(年々下がっています)。3連単には効きません。1点300円くらいまで。</p>${dn.length?`<p class="n">${DAY?"この日":"今日"}: 全部 ${sm(dn)}${dn.some(x=>x.ok===1)?` / 残った艇 ${sm(dn.filter(x=>x.ok===1))}`:""}</p>`:""}${q?`<p class="n">通算(${esc(q.from)}〜・${q.d}日): ${[tt("全部",q.q.slice(0,3)),tt("残った艇",q.q.slice(3))].filter(Boolean).join(" / ")}</p>`:""}</div>`:""}</div>`; }
 function dRaces(){ const nm=now(), vs=[...new Set(RACES.map(x=>x.v))], rest=RACES.filter(x=>x.m>=nm).length;
   head(DAY?`${dlab(DAY)}のレース`:"今日のレース",RACES.length?`${vs.length}場${DAY?"":`・残り${rest}レース`}`:"");
   if(ERR==="key") return V(KEYMSG());
@@ -301,6 +307,7 @@ function dRaces(){ const nm=now(), vs=[...new Set(RACES.map(x=>x.v))], rest=RACE
   let h=`<div class="dn"><button data-act="day" data-v="${dadd(ymd(),-1)}">‹ 前の日</button><label>${DAY?dlab(DAY):`今日 ${dlab(tday())}`} ▾<input type="date" id="dayIn" aria-label="日付を選ぶ" value="${diso(ymd())}" max="${diso(tday())}"></label><button data-act="day" data-v="${DAY?dadd(DAY,1):""}"${DAY?"":" disabled"}>次の日 ›</button></div>`;
   if(!DAY) h+=`<div class="seg" role="group" aria-label="並べ方"><button data-act="mode" data-v="v" aria-pressed="${VMODE==="v"}">会場から選ぶ</button><button data-act="mode" data-v="t" aria-pressed="${VMODE==="t"}">締切が近い順</button></div>`;
   if(wait) h+=`<p class="msg">${wait}</p>`;
+  h+=asaBox();
   const vt=VMODE==="t"&&!DAY; if(vt&&wait) return V(h);
   if(vt){ const L=RACES.filter(x=>x.m>nm-1).slice(0,40); h+=L.length?`<div class="rl">${L.map(x=>rrow(x,1)).join("")}</div>`:empty("今日のレースは全部終わりました"); return V(h); }
   h+=`<div class="vg">${VEN.slice(1).map((nam,q)=>{ const v=q+1, L=RACES.filter(x=>x.v===v), n=L.find(x=>x.m>=nm), last=L[L.length-1];
@@ -491,7 +498,7 @@ function dUgoki(){ if(!MV){ mvLoad(); return MVE==="x"?V(empty("読み込めま�
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-02q${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}<br>${tmLine()}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-03a${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}<br>${tmLine()}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; if(SKIP&&b.closest("#view")){ SKIP=0; return; } SKIP=0; ACT=1; setTimeout(()=>{ ACT=0; },0); const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
@@ -499,7 +506,7 @@ document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data
   else if(a==="day") setDay(v); else if(a==="al"){ AO.has(v)?AO.delete(v):AO.add(v); ls.set("kyoteiAppAl",[...AO]); draw(); }
   else if(a==="retry"){ if(!W) reDesk().catch(()=>{}); if(P.p==="race"){ LERR=""; openRace(P.v,P.r,true); } else { ERR=""; draw(); load(true).catch(x=>{ ERR=x.message; draw(); }); } }
   else if(a==="appmode"){ try{ const on=localStorage.getItem("kyoteiAppMode")==="1"; on?localStorage.removeItem("kyoteiAppMode"):localStorage.setItem("kyoteiAppMode","1"); }catch(x){} draw(); }
-  else if(a==="tj") tjMark(+b.dataset.b,+b.dataset.i); else if(a==="tjcopy") tjCopy(b); else if(a==="ug"){ const c=+b.dataset.c; UGO.has(c)?UGO.delete(c):UGO.add(c); draw(true); }
+  else if(a==="tj") tjMark(+b.dataset.b,+b.dataset.i); else if(a==="tjcopy") tjCopy(b); else if(a==="aso"){ ASO=!ASO; draw(true); } else if(a==="ug"){ const c=+b.dataset.c; UGO.has(c)?UGO.delete(c):UGO.add(c); draw(true); }
   else if(a==="old") location.href="kyotei-analysis-desk.html?desk=1"; });
 document.addEventListener("change",e=>{ if(e.target.id==="dayIn"&&e.target.value) setDay(e.target.value.replace(/-/g,"")); });
 $("back").onclick=()=>{ if(P.p==="race") go(`v/${P.v}`,1); else if(P.p==="venue") go("",1); else go("set",1); };

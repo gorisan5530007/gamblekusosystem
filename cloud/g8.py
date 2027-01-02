@@ -71,3 +71,25 @@ def picks(M, names, S, v, r, month, b8):
     if not b8 or len(b8.get("ex") or []) != 6 or any(not x or not 6 <= x <= 8 for x in b8["ex"]) or b8.get("ws") is None or b8.get("wv") is None: raise ValueError("展示か風・波が読めない")
     o = calc(M, names, S, v, r, month, b8["ex"], float(b8["ws"]), float(b8["wv"]), int(b8.get("wi") or 0))
     return [[i + 1, round(e, 3), round(p, 4), round(h, 2)] for i, (p, h, e) in enumerate(o) if e >= EV_MIN]
+
+
+# ── 2027-01-03: 今日の妙味レース。展示・風・波を使わずに学習した同じ形のモデルで、朝のうちに見込みの高い10艇を選ぶ ──
+ASA_N = 10
+ASA_OUT = {"ex", "R_ex", "I_ex", "N-1_ex", "N1_ex", "ws", "wv", "hw", "sw"}
+
+
+def load_asa(gz4, gz5):
+    import lightgbm as lgb
+    a, b = (gzip.decompress(base64.b64decode(x)).decode() for x in (gz4, gz5)); b, s2 = b.rsplit("\ns2=", 1); m0, m1 = lgb.Booster(model_str=a), lgb.Booster(model_str=b)
+    if m0.num_feature() != 77 or m1.num_feature() != 77: raise ValueError("朝のモデルの材料の数が違います")
+    return m0, m1, float(s2)
+
+
+def asa(M, names, R, month):
+    """→ [[場-R, 号艇, 見込み, 1着率, 勝ったときの払戻(倍)]] 見込みの高い順に10艇"""
+    L = []; i = names.index("nat")
+    for k, S in R.items():
+        if len(S["E"]) != 6 or any(e[i] is None for e in S["E"]): continue
+        v, r = map(int, k.split("-")); n, X = matrix(names, S, v, r, month, [nan] * 6, nan, nan, 0); X = X[:, [j for j, q in enumerate(n) if q not in ASA_OUT]]
+        s = M[0].predict(X, raw_score=True); s = np.exp(s - s.max()); p = s / s.sum(); h = np.exp(M[1].predict(X) + M[2] / 2); L += [[k, l + 1, round(float(p[l] * h[l]), 3), round(float(p[l]), 4), round(float(h[l]), 2)] for l in range(6)]
+    return sorted(L, key=lambda x: -x[2])[:ASA_N]
