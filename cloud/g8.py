@@ -90,6 +90,8 @@ def asa(M, names, R, month):
     L = []; i = names.index("nat")
     for k, S in R.items():
         if len(S["E"]) != 6 or any(e[i] is None for e in S["E"]): continue
-        v, r = map(int, k.split("-")); n, X = matrix(names, S, v, r, month, [nan] * 6, nan, nan, 0); X = X[:, [j for j, q in enumerate(n) if q not in ASA_OUT]]
+        v, r = map(int, k.split("-"))
+        if v == 3: continue   # 江戸川はオリジナル展示がなく、展示のあとの「残った/消えた」が出せない。10艇の枠をほかの会場に回す
+        n, X = matrix(names, S, v, r, month, [nan] * 6, nan, nan, 0); X = X[:, [j for j, q in enumerate(n) if q not in ASA_OUT]]
         s = M[0].predict(X, raw_score=True); s = np.exp(s - s.max()); p = s / s.sum(); h = np.exp(M[1].predict(X) + M[2] / 2); L += [[k, l + 1, round(float(p[l] * h[l]), 3), round(float(p[l]), 4), round(float(h[l]), 2)] for l in range(6)]
     return sorted(L, key=lambda x: -x[2])[:ASA_N]
