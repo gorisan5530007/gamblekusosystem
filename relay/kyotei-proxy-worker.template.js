@@ -93,7 +93,7 @@ export default {
    ・毎朝、パソコンが「今日のレースぶんの下ごしらえデータ」を送ってくる(?digest=)。保存先は KV(名前 KV で結びつける)
    ・締切 AT 分前になったレースについて、オリジナル展示 → 直前情報 → 3連単オッズ を取り、★★が出たらプッシュ通知を送る
    ・1レースにつき、取りに行くのは1分に1回まで。直前情報やオリ展がまだなら、締切3分前まで試し直す(パソコン版と同じ) */
-const VER_STAR = "2027-01-02c";   // 区分の中をフォーメーション順に
+const VER_STAR = "2027-01-02d";   // 区分の中をフォーメーション順に
 //   // 状況(?status)に判定の済んだレース(dn)、目に割安度を足す(パソコンが中継の目で記事を作るため)
 //   // ガチ(直前入りのガチガチ・確率15%以上の1点)を追加
 //   // 保存先を D1 に(結びついていれば)。KV の1日1000回の上限を避ける
@@ -391,7 +391,7 @@ async function vapidJwt(v, aud) {
 }
 const catN = c => c === "ガチ" ? "ガチガチ" : c === "単勝8" ? "単勝(8年)" : c === "複勝8" ? "複勝(8年)" : c;   // 2026-12-30: 表示だけ「ガチガチ」(記録と通知の設定の名前は「ガチ」のまま)
 const CATS = ["★★", "★", "◎", "基本", "万舟", "ガチ", "期待値", "単勝", "単勝8", "複勝8", "2連単"];   // 2026-12-28: 単勝(AI)。選んだ端末だけ。2026-12-20: 2連単(基本の買い目の1着-2着)。選んだ端末だけ
-const wantOf = s => (Array.isArray(s.want) && s.want.length ? s.want : ["★★", "★", "◎", "基本", "ガチ", "期待値"]);   // 選んでいない端末は万舟狙い以外を受け取る(万舟狙いは1日100レース前後出るため、選んだ端末だけ)
+const wantOf = s => (Array.isArray(s.want) && (s.want.length || s.ks !== undefined) ? s.want : ["★★", "★", "◎", "基本", "ガチ", "期待値"]);   // 選んでいない端末は万舟狙い以外を受け取る(万舟狙いは1日100レース前後出るため、選んだ端末だけ)
 /* items: [{cat, line}]。端末ごとに選んだ区分の行だけにして送る(1つもなければ送らない)。title は区分の一番上で決める */
 /* 2026-12-28: 万舟狙いは、同じレースの中で期待値(=乖離)の大きい順に上位3点へ印。デスクの「通知の結果」(manRank)と同じ決め方 */
 function manTop(res) { const M = {}; (res || []).filter(t => t.k === "万舟").slice().sort((a, b) => +b.ev.toFixed(3) - +a.ev.toFixed(3) || (a.c < b.c ? -1 : 1)).slice(0, 3).forEach((t, i) => { M[t.c] = i + 1; }); return M; }
@@ -407,6 +407,20 @@ async function sendPushRace(KV, head, items, foot, tag, url) {
       const r = await sendPush(KV, `${catN(cat)} ${head}`, lines.join(" / ") + foot, tag, byWant[w], url); n += r.n; sent += r.sent; errs.push(...(r.errs || [])); }
   }
   return { n, sent, errs };
+}
+/* 2027-01-02: 重なりの通知(ほかの区分とは別に1通)。① AIの単勝と単勝(8年)が同じ艇 ② ★★・★の頭が単勝(8年)の艇。検証(22か月): ①119%・2,884点 ②121%・1,790点。
+   単勝(8年)の計算は★の判定の約1分あとに終わるので、そのとき(tanApi)に調べる。判定の記録が間に合わなかったときのため、判定の終わりにも調べる。1度送った目は kasa:日付 に残して二重に送らない。
+   端末の設定 ks が 0 なら送らない(前から登録してある端末は設定がないので送る) */
+function kasaItems(k, f, picks) { const [v, r] = k.split("-").map(Number), G8 = new Set((f.G || []).map(t => t[0])), o = [], seen = new Set();
+  for (const t of f.L || []) if (G8.has(t[0])) o.push([`t${t[0]}`, `単勝 ${t[0]}号艇 ${t[4] ? `${t[4].toFixed(1)}倍 ${t[4] >= tanBe(t[2]) ? "◯" : "✕"}` : ""}分岐${tanBe(t[2]).toFixed(1)}倍(AIと8年が一致)`]);
+  for (const p of picks || []) if (p[1] === v && p[2] === r && (p[9] === "★★" || p[9] === "★") && G8.has(+String(p[4])[0]) && !seen.has(p[4])) { seen.add(p[4]); o.push([`s${p[4]}`, `3連単 ${p[4]} ${(+p[5]).toFixed(1)}倍(${p[9]}・8年の頭)`]); }
+  return o; }
+async function kasaPush(KV, now, k, f, picks) {
+  if (!f) return null; const A = kasaItems(k, f, picks); if (!A.length) return null;
+  const key = `kasa:${now.ymd}`, S = (await KV.get(key, "json")) || {}, N = A.filter(t => !(S[k] || []).includes(t[0])); if (!N.length) return null;
+  S[k] = [...(S[k] || []), ...N.map(t => t[0])]; await KV.put(key, JSON.stringify(S), { expirationTtl: 3 * 86400 });
+  const to = ((await KV.get("subs", "json")) || []).filter(s => s.ks !== 0); if (!to.length) return { n: 0, sent: 0 };
+  return sendPush(KV, `🔥重なり ${VEN[+k.split("-")[0]]} ${k.split("-")[1]}R(締切${f.dl})`, N.map(t => t[1]).join(" / ") + " ※買う前にオッズを確かめてください", `kasa-${k}`, to, `kyotei-analysis-desk.html?race=${k}`);
 }
 async function sendPush(KV, title, body, tag, only, url) {
   const all = (await KV.get("subs", "json")) || [], subs = only || all; if (!subs.length) return { sent: 0, n: 0 };
@@ -920,6 +934,7 @@ async function tick(env) {
       const cs = CATS.filter(c => items.some(x => x.cat === c)).map(catN).join("・");
       st.log.push(`${jst().hm} 通知 ${cs} ${t}: ${pr.n ? `${pr.sent}/${pr.n}件に送信${(pr.errs || []).length ? "(失敗 " + pr.errs.join(",") + ")" : ""}` : "受け取る宛先なし"}`); }
     st.log = st.log.slice(-200); await KV.put(`st:${now.ymd}`, JSON.stringify(st), { expirationTtl: 3 * 86400 });   // 送れたかを記録
+    try { const T1 = (await KV.get(`tan:${now.ymd}`, "json")) || {}; for (const [, items, k] of notes) { const kk = k.split("-").slice(0, 2).join("-"); if (T1[kk] && items.some(t => t.cat === "★★" || t.cat === "★")) await kasaPush(KV, now, kk, T1[kk], st.picks); } } catch (e) {}   // 単勝の計算が先に終わっていたとき
   }
   return `見たレース ${n}`;
 }
@@ -1005,6 +1020,7 @@ async function tanApi(request, KV, q, J) {
     for (const x of GG || []) items.push({ cat: "単勝8", line: `単勝(8年) ${x[0]}号艇 ${x[4] ? `${x[4].toFixed(1)}倍 ` : ""}見込み${x[1].toFixed(2)}${x[5] ? "・AIの単勝と重なり◎" : ""}${both(x[0]) ? "・単複そろい★" : ""}${zt(x[0])}` });
     for (const x of FF || []) items.push({ cat: "複勝8", line: `複勝(8年) ${x[0]}号艇 見込み${x[1].toFixed(2)}(2着以内 ${(x[2] * 100).toFixed(0)}%)${w1Of({ P1 }, x[0]) ? "・1号艇弱め◎" : ""}${both(x[0]) ? "・単複そろい★" : ""}${zt(x[0])}` });
     const [v, r] = k.split("-"); sent = await sendPushRace(KV, `${VEN[+v]} ${r}R(締切${dlS})`, items, L.length ? " ※試し中。分岐オッズ以上なら買い(◯)。締切までに大きく動くので直前に確認を" : " ※試し中。1点300円くらいまで", `tan-${k}`, `kyotei-analysis-desk.html?race=${k}`); }
+  try { const s1 = await KV.get(`st:${now.ymd}`, "json"); await kasaPush(KV, now, k, T[k], (s1 && s1.picks) || []); } catch (e) {}   // 2027-01-02: 重なり
   if (L.length) { try { await twPush(KV, k, T[k], now); } catch (e) {} }   // 2026-12-30: 専用アプリの端末へ(失敗しても上の通知には影響しない)
   return J({ ok: true, n: L.length, sent });
 }
@@ -1184,7 +1200,7 @@ async function api(request, env, u, cors) {
     return J({ error: "指定が違います" }, 400); }
   if (q.has("sub")) { const B = await request.json(), s = B.sub; if (!s || !/^https:\/\//.test(s.endpoint || "") || !s.keys || !s.keys.p256dh || !s.keys.auth) return J({ error: "宛先の形が違います" }, 400);
     const subs = ((await KV.get("subs", "json")) || []).filter(x => x.endpoint !== s.endpoint); const bw = B.want; const want = Array.isArray(bw) ? bw.filter(c => CATS.includes(c)) : null;
-    subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, ...(want && want.length ? { want } : {}), og: request.headers.get("Origin") || "", at: Date.now() });   // 2026-12-16: どのページから登録したか(引っ越し用)
+    subs.push({ endpoint: s.endpoint, keys: { p256dh: s.keys.p256dh, auth: s.keys.auth }, ...(want && (want.length || B.ks === 0 || B.ks === 1) ? { want } : {}), ...(B.ks === 0 || B.ks === 1 ? { ks: B.ks } : {}), og: request.headers.get("Origin") || "", at: Date.now() });   // 2026-12-16: どのページから登録したか(引っ越し用)
     await KV.put("subs", JSON.stringify(subs.slice(-10))); return J({ ok: true, n: Math.min(10, subs.length) }); }
   /* 2026-12-16: ページの引っ越し(GitHub → Cloudflare)。新しいページ(workers.dev)から登録した宛先だけ残す。?subprune=1(見るだけは &dry=1) */
   if (q.has("subprune")) { const all = (await KV.get("subs", "json")) || [], keep = all.filter(x => /workers\.dev/.test(x.og || "")); const info = all.map(x => ({ og: x.og || "(古いページ)", at: x.at || 0, want: x.want || null }));

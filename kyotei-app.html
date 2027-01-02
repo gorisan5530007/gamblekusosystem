@@ -481,7 +481,7 @@ function dUgoki(){ if(!MV){ mvLoad(); return MVE==="x"?V(empty("読み込めま�
 function dSet(){ head("設定",""); const on=localStorage.getItem("kyoteiAppMode")==="1";
   V(`<div class="cd"><button class="sw" role="switch" aria-checked="${on}" data-act="appmode"><span>いつもアプリ版で開く<small>ホーム画面のアイコンや通知から、この画面で開きます。切ると今までのデスクで開きます。</small></span><i></i></button></div>
   <div class="cd"><button class="row2" style="border:0" data-go="set/push">通知の設定(受け取る区分・テスト)</button><button class="row2" data-go="set/proxy">中継のURLと鍵</button><button class="row2" data-go="set/hand">手で入力・くわしい分析</button><button class="row2" data-act="old">今までのデスクを開く</button></div>
-  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-02o${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}<br>${tmLine()}</p>`); }
+  <p style="color:var(--faint);font-size:12px;text-align:center" id="ver">アプリ版 2027-01-02p${D?`・デスク ${esc((D.getElementById("deskVer")||{}).textContent||"")}`:""}<br>${tmLine()}</p>`); }
 
 document.addEventListener("click",e=>{ const b=e.target.closest("[data-go],[data-act]"); if(!b) return; if(SKIP&&b.closest("#view")){ SKIP=0; return; } SKIP=0; ACT=1; setTimeout(()=>{ ACT=0; },0); const a=b.dataset.act, v=b.dataset.v;
   if(b.dataset.go!==undefined) return go(b.dataset.go,b.dataset.rep);
